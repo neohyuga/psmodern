@@ -27,6 +27,9 @@ struct WindowState {
     unsigned question_parent_row=0;
     bool equipping=false, shop_browse=false, spell_target=false;
     std::array<std::string,5> save_names;
+    // When each slot was saved (seconds since 1970, 0 unknown), set by the
+    // host beside the names; drawn only when at least one is known.
+    std::array<std::int64_t,5> save_times{};
     std::optional<WindowRows> field_rows;
     bool dialogue_active=false, shop_dialogue=false;
     bool paced_dialogue() const { return dialogue_active; }

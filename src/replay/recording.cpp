@@ -138,6 +138,10 @@ void write_atomic_new(const std::filesystem::path& path,const Recording& r) {
         if(!CloseHandle(h))throw std::system_error(GetLastError(),std::system_category(),"Closing recording");h=INVALID_HANDLE_VALUE;
         if(!MoveFileExW(temp.c_str(),path.c_str(),MOVEFILE_WRITE_THROUGH))throw std::system_error(GetLastError(),std::system_category(),"Publishing recording");
     }catch(...){if(h!=INVALID_HANDLE_VALUE)CloseHandle(h);DeleteFileW(temp.c_str());throw;}
+#elif defined(__SWITCH__)
+    // newlib has no mkstemp or link, and the SD card's FAT has no hard links;
+    // recordings are a desktop test tool and the Switch never makes one.
+    throw std::runtime_error("Recording is not available on Switch.");
 #else
     auto temp=path.string()+".tmp-XXXXXX";int fd=mkstemp(temp.data());
     if(fd<0)throw std::system_error(errno,std::generic_category(),"Creating temporary recording");

@@ -19,6 +19,10 @@
 #include "game/menu.h"
 #include "game/menu_kit.h"
 #include "game/routines.h"
+#include <cstdio>
+#include <cstdlib>
+#include <string_view>
+#include <type_traits>
 
 namespace psmodern::game {
 namespace {
@@ -109,9 +113,25 @@ template<class Z> Exit timed_wait_poll(Z& z) {
     return z.final_call(0x2D3B);
 }
 // 00:2D47 (B = D0h) falls into 00:2D49: wait B frames, no button test.
-template<class Z> Exit fixed_wait(Z& z) {
+//
+// The Message pauses option: the text pause at 00:33D1 calls 00:2D47, so a
+// wait whose return address is 00:33D4 ends a battle or save message. Its
+// count is lowered after the original load, and 00:2D4E ends it early when
+// a button is down (the byte and mask 00:2D3E tests, read from the
+// cartridge). Other callers of 2D47 and 2D49 keep the original wait.
+constexpr std::uint16_t text_pause_return=0x33D4;
+template<class Z> std::uint16_t stack_word(Z& z) {
+    return static_cast<std::uint16_t>(z.bus().read(z.r.sp) | (z.bus().read(static_cast<std::uint16_t>(z.r.sp+1))<<8));
+}
+template<class Z> bool from_text_pause(Z& z) { return stack_word(z)==text_pause_return; }
+template<class Z> bool button_down(Z& z) {
+    const auto address=static_cast<std::uint16_t>(z.bus().read(0x2D3F) | (z.bus().read(0x2D40)<<8));
+    return (z.bus().read(address) & z.bus().read(0x2D42))!=0;
+}
+template<class Z> Exit fixed_wait(Z& z, bool quick=false) {
     auto& r=z.r;
     z.load_immediate(0x2D47,r.b);
+    if (quick && from_text_pause(z)) r.b=static_cast<std::uint8_t>(quick_pause_frames);
     z.load_immediate(0x2D49,r.a);
     return z.final_call(0x2D4B);
 }
@@ -119,7 +139,8 @@ template<class Z> Exit frames_wait(Z& z) {
     z.load_immediate(0x2D49,z.r.a);
     return z.final_call(0x2D4B);
 }
-template<class Z> Exit frames_wait_next(Z& z) {
+template<class Z> Exit frames_wait_next(Z& z, bool quick=false) {
+    if (quick && z.r.b>1 && from_text_pause(z) && button_down(z)) z.r.b=1;
     if (!z.decrement_jump(0x2D4E)) return z.final_return(0x2D50);
     z.load_immediate(0x2D49,z.r.a);
     return z.final_call(0x2D4B);
@@ -375,7 +396,8 @@ template<class Logic> void add(RoutineRegistry& registry, std::uint16_t address,
 }
 }
 
-void register_menu_select(RoutineRegistry& registry) {
+void register_menu_select(RoutineRegistry& registry) { register_menu_select(registry,false); }
+void register_menu_select(RoutineRegistry& registry, bool quick_pauses) {
     namespace m=menu_ns;
     // Frame interrupt handlers.
     add(registry,0x015F,m::fade_frame_handler_unit,{core_final_at(0x0171)},{},[](auto& z) { return scroll_registers(z,0x015F); });
@@ -393,9 +415,10 @@ void register_menu_select(RoutineRegistry& registry) {
     add(registry,0x2D37,m::wait_long_unit,{core_final_at(0x2D3B)},{},[](auto& z) { return timed_wait_long(z); });
     add(registry,0x2D3E,m::wait_long_unit,{core_final_at(0x2D3B),returned_at(0x2D43),returned_at(0x2D46)},{},
         [](auto& z) { return timed_wait_poll(z); });
-    add(registry,0x2D47,m::wait_fixed_unit,{core_final_at(0x2D4B)},{},[](auto& z) { return fixed_wait(z); });
+    add(registry,0x2D47,m::wait_fixed_unit,{core_final_at(0x2D4B)},{},[quick_pauses](auto& z) { return fixed_wait(z,quick_pauses); });
     add(registry,0x2D49,m::wait_frames_unit,{core_final_at(0x2D4B)},{},[](auto& z) { return frames_wait(z); });
-    add(registry,0x2D4E,m::wait_frames_unit,{core_final_at(0x2D4B),returned_at(0x2D50)},{},[](auto& z) { return frames_wait_next(z); });
+    add(registry,0x2D4E,m::wait_frames_unit,{core_final_at(0x2D4B),returned_at(0x2D50)},{},
+        [quick_pauses](auto& z) { return frames_wait_next(z,quick_pauses); });
     // The cursor loop.
     add(registry,0x2D51,m::selection_unit,{core_final_at(0x2D62)},{},[](auto& z) { return selection_start(z); });
     add(registry,0x2D60,m::selection_unit,{core_final_at(0x2D62)},{},[](auto& z) { return selection_wait(z); });

@@ -132,9 +132,9 @@ namespace {
 using retro::text;
 using namespace settings_style;
 
-enum class Setting { encounters,rewards,map,widescreen,windows,sound,crt,save };
-constexpr std::array gameplay{Setting::encounters,Setting::rewards,Setting::map,Setting::windows,Setting::save};
-constexpr std::array picture_sound{Setting::widescreen,Setting::crt,Setting::sound,Setting::save};
+enum class Setting { encounters,rewards,meseta,pauses,map,widescreen,windows,sound,crt,palette,save };
+constexpr std::array gameplay{Setting::encounters,Setting::rewards,Setting::meseta,Setting::pauses,Setting::map,Setting::windows,Setting::save};
+constexpr std::array picture_sound{Setting::widescreen,Setting::crt,Setting::palette,Setting::sound,Setting::save};
 std::span<const Setting> rows(OptionsPage page) {
     if(page==OptionsPage::gameplay)return gameplay;
     return picture_sound;
@@ -155,12 +155,15 @@ std::string_view category_help(unsigned index,Language language) {
 std::string_view label(Setting row,Language language) {
     switch(row) {
     case Setting::encounters:return localized(language,"Random encounters","Encontros aleatórios");
-    case Setting::rewards:return localized(language,"Experience and meseta","Experiência e meseta");
+    case Setting::rewards:return localized(language,"Experience","Experiência");
+    case Setting::meseta:return localized(language,"Meseta","Meseta");
+    case Setting::pauses:return localized(language,"Message pauses","Pausas de mensagem");
     case Setting::map:return localized(language,"Automap","Automapa");
     case Setting::widescreen:return localized(language,"Widescreen","Tela larga");
     case Setting::windows:return localized(language,"Game windows","Janelas do jogo");
     case Setting::sound:return localized(language,"Music and effects","Trilha e efeitos");
     case Setting::crt:return localized(language,"Picture filter","Filtro de imagem");
+    case Setting::palette:return localized(language,"Colors","Cores");
     case Setting::save:return localized(language,"Save and go back","Salvar e voltar");
     }
     return {};
@@ -168,7 +171,9 @@ std::string_view label(Setting row,Language language) {
 std::string_view help(Setting row,Language language,bool script,SoundAvailability sound) {
     switch(row) {
     case Setting::encounters:return localized(language,"100% is the cartridge rate.\n0% turns off random encounters.","100% é a frequência do cartucho.\n0% desliga os encontros aleatórios.");
-    case Setting::rewards:return localized(language,"Experience and meseta per fight.\n100% is the cartridge rate.","Experiência e meseta por combate.\n100% é o valor do cartucho.");
+    case Setting::rewards:return localized(language,"Experience per fight.\n100% is the cartridge rate.","Experiência por combate.\n100% é o valor do cartucho.");
+    case Setting::meseta:return localized(language,"Meseta per fight. Same follows\nExperience. 100% is the cartridge.","Meseta por combate. Igual segue\na Experiência. 100% é o cartucho.");
+    case Setting::pauses:return localized(language,"After battle and save messages.\nQuick: half a second, or a button.","Após mensagens de batalha e save.\nRápidas: meio segundo, ou um botão.");
     case Setting::map:return localized(language,"Shows explored parts of a dungeon.\nOpen it using the Map button.","Mostra as partes já exploradas.\nAbra com o botão do mapa na masmorra.");
     case Setting::widescreen:return localized(language,"Shows more of towns and maps.\nFill reaches the edges with smoothing.","Amplia a vista em cidades e no mapa.\nPreencher suaviza a imagem até a borda.");
     case Setting::windows:
@@ -179,6 +184,7 @@ std::string_view help(Setting row,Language language,bool script,SoundAvailabilit
         if(sound==SoundAvailability::no_rom)return localized(language,"FM needs the Japanese ROM.\nAdd it from the start screen.","FM precisa da ROM japonesa.\nAdicione a ROM na tela inicial.");
         return localized(language,"PSG is the US and Brazilian audio.\nFM uses the Japanese sound source.","PSG é o som dos EUA e do Brasil.\nFM usa o áudio da versão japonesa.");
     case Setting::crt:return localized(language,"CRT TV adds a phosphor pattern and\na soft glow.","TV de tubo aplica uma grade de\nfósforo e um brilho suave.");
+    case Setting::palette:return localized(language,"Soft tames the harsh primaries.\nVivid deepens shadows and color.","Suaves amenizam as cores puras.\nVivas aprofundam sombras e cores.");
     case Setting::save:return localized(language,"Confirm to save these settings.","Confirme para salvar estes ajustes.");
     }
     return {};
@@ -188,6 +194,11 @@ std::string value(Setting row,const OptionsValues& draft,Language language,bool 
     switch(row) {
     case Setting::encounters:return std::to_string(draft.rates.encounter_percent)+"%";
     case Setting::rewards:return std::to_string(draft.rates.experience_percent)+"%";
+    case Setting::pauses:return std::string(draft.rates.quick_pauses ? localized(language,"Quick","Rápidas") : localized(language,"Original","Original"));
+    case Setting::meseta:
+        if(draft.rates.meseta_percent==game::meseta_follows_experience)
+            return std::string(localized(language,"Same","Igual"))+" ("+std::to_string(draft.rates.experience_percent)+"%)";
+        return std::to_string(draft.rates.meseta_percent)+"%";
     case Setting::map:return std::string(on_off(draft.automap));
     case Setting::widescreen:
         switch(draft.widescreen) {
@@ -202,11 +213,27 @@ std::string value(Setting row,const OptionsValues& draft,Language language,bool 
     case Setting::sound:
         return effective_sound_preference(draft.sound,sound==SoundAvailability::available)==SoundPreference::fm ? "FM" : "PSG";
     case Setting::crt:return draft.crt ? std::string(localized(language,"CRT TV","TV de tubo")) : std::string(on_off(false));
+    case Setting::palette:
+        switch(draft.palette) {
+        case ColorPalette::original:return "Original";
+        case ColorPalette::soft:return std::string(localized(language,"Soft","Suaves"));
+        case ColorPalette::vivid:return std::string(localized(language,"Vivid","Vivas"));
+        }
+        break;
     case Setting::save:break;
     }
     return {};
 }
 unsigned cycle(unsigned index,unsigned count,bool next) { return (index+(next ? 1 : count-1))%count; }
+// Same as Experience, then the meseta choices.
+void change_meseta(unsigned& rate,bool next) {
+    const auto& c=game::meseta_percent_choices;
+    const unsigned count=static_cast<unsigned>(c.count)+1;
+    unsigned at=0;
+    for(unsigned i=0;i<c.count;++i) if(c.values[i]==rate) at=i+1;
+    at=next ? (at+1)%count : (at+count-1)%count;
+    rate=at ? c.values[at-1] : game::meseta_follows_experience;
+}
 void change_rate(unsigned& rate,const game::PercentChoices& choices,bool next) {
     unsigned index=0;
     while(index<choices.count && choices.values[index]!=rate)++index;
@@ -317,6 +344,8 @@ MenuAction OptionsMenu::update(const MenuInput& input,double now) {
     switch(setting) {
     case Setting::encounters:change_rate(draft_.rates.encounter_percent,game::encounter_percent_choices,next);break;
     case Setting::rewards:change_rate(draft_.rates.experience_percent,game::experience_percent_choices,next);break;
+    case Setting::meseta:change_meseta(draft_.rates.meseta_percent,next);break;
+    case Setting::pauses:draft_.rates.quick_pauses=!draft_.rates.quick_pauses;break;
     case Setting::map:draft_.automap=!draft_.automap;break;
     case Setting::widescreen:draft_.widescreen=static_cast<WidescreenMode>(cycle(unsigned(draft_.widescreen),3,next));break;
     case Setting::windows:
@@ -327,6 +356,7 @@ MenuAction OptionsMenu::update(const MenuInput& input,double now) {
             draft_.sound=draft_.sound==SoundPreference::fm ? SoundPreference::psg : SoundPreference::fm;
         break;
     case Setting::crt:draft_.crt=!draft_.crt;break;
+    case Setting::palette:draft_.palette=static_cast<ColorPalette>(cycle(unsigned(draft_.palette),color_palette_count,next));break;
     case Setting::save:break;
     }
     failed_=false;
@@ -347,20 +377,24 @@ void OptionsMenu::render(std::span<std::uint32_t> pixels,Language language) cons
     } else {
         const auto visible_rows=rows(page_);
         const bool script=uses_enhanced_text(language_);
-        for(unsigned i=0;i<visible_rows.size();++i) {
-            const int y=34+19*int(i);
+        // Longer pages (Gameplay) sit closer together to stay above the help
+        // text; at seven rows the dividers give way to the row highlight.
+        const auto count=visible_rows.size();
+        const int spacing=count>6 ? 13 : count>5 ? 16 : 19,first=count>6 ? 32 : 34;
+        for(unsigned i=0;i<count;++i) {
+            const int y=first+spacing*int(i);
             if(i==selected_)highlight(pixels,y);
             const auto setting=visible_rows[i];
             text(pixels,25,y,label(setting,language),i==selected_ ? gold : retro::white);
             text(pixels,231,y,value(setting,draft_,language,script,sound_availability_),muted,retro::Align::right);
-            if(i+1<visible_rows.size())retro::divider(pixels,19,y+13,218,rule);
+            if(i+1<count && count<=6)retro::divider(pixels,19,y+13,218,rule);
         }
         retro::divider(pixels,18,127,220,edge);
         paragraph(pixels,135,help(visible_rows[selected_],language,script,sound_availability_));
         if(failed_)paragraph(pixels,158,partial_ ?
             localized(language,"Some changes saved. Retry the rest.","Parte foi salva. Tente salvar o restante.") :
             localized(language,"Save failed. Please retry.","Falha ao salvar. Tente novamente."),1,gold);
-        else if(shared_changed() || sound_changed() || crt_changed())
+        else if(shared_changed() || sound_changed() || crt_changed() || palette_changed())
             paragraph(pixels,158,localized(language,"Unsaved changes.","Alterações não salvas."),1,gold);
         else if(pending_)paragraph(pixels,158,localized(language,"Rates saved. Waiting for the game.","Taxas salvas. Aguardando o jogo."),1,gold);
     }

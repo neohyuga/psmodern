@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "app/save_store.h"
 #include "rom/sha256.h"
+#include "game/dungeon.h"
 #include <algorithm>
 #include <atomic>
 #include <span>
 #include <fstream>
+#include <iostream>
 #include <stdexcept>
 #include <system_error>
 #ifdef _WIN32
@@ -13,6 +15,10 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#elif defined(__SWITCH__)
+#include <cerrno>
+#include <fcntl.h>
+#include <unistd.h>
 #else
 #include <cerrno>
 #include <cstdlib>
@@ -52,6 +58,9 @@ SaveLock::SaveLock(const std::filesystem::path& lock_path):impl_(std::make_uniqu
             throw std::runtime_error("Save is already open.");
         throw std::system_error(error,std::system_category(),"Opening save lock");
     }
+#elif defined(__SWITCH__)
+    // Homebrew runs one instance at a time and newlib has no flock: no lock.
+    (void)lock_path;
 #else
     lock->fd=open(lock_path.c_str(),O_CREAT|O_RDWR|O_CLOEXEC,0600);
     if (lock->fd<0) throw std::system_error(errno,std::generic_category(),"Opening save lock");
@@ -83,7 +92,10 @@ Memory::CartridgeRam SaveStore::load() const {
         throw std::runtime_error("Cannot read complete save; it will not be overwritten: "+path_.string());
     return image;
 }
-#ifndef _WIN32
+#ifdef __SWITCH__
+// The SD card's FAT has no directory flush; file fsync is all there is.
+void sync_directory(const std::filesystem::path&) {}
+#elif !defined(_WIN32)
 void sync_directory(const std::filesystem::path& directory) {
     const int fd=open(directory.c_str(),O_RDONLY|O_DIRECTORY|O_CLOEXEC);
     if (fd<0) throw std::system_error(errno,std::generic_category(),"Opening directory to flush");
@@ -124,6 +136,33 @@ static void publish_bytes(const std::filesystem::path& path,std::span<const std:
         if (handle!=INVALID_HANDLE_VALUE) CloseHandle(handle);
         DeleteFileW(temp.c_str()); throw;
     }
+#elif defined(__SWITCH__)
+    // No mkstemp, and the SD card's FAT cannot rename over an existing file:
+    // write the new image beside the old one, keep the old one as ".bak"
+    // while the new one takes its name, then drop the backup.
+    const auto temp=path.string()+".tmp";
+    const auto backup=path.string()+".bak";
+    int fd=open(temp.c_str(),O_CREAT|O_TRUNC|O_WRONLY,0600);
+    if (fd<0) throw std::system_error(errno,std::generic_category(),"Creating temporary save");
+    try {
+        std::size_t offset=0;
+        while (offset<image.size()) {
+            const auto n=::write(fd,image.data()+offset,image.size()-offset);
+            if (n<=0) throw std::system_error(errno,std::generic_category(),"Writing temporary save");
+            offset+=n;
+        }
+        if (fsync(fd)) throw std::system_error(errno,std::generic_category(),"Flushing temporary save");
+        const auto closed=close(fd); fd=-1;
+        if (closed) throw std::system_error(errno,std::generic_category(),"Closing temporary save");
+        std::error_code ignored;
+        const bool replacing=std::filesystem::exists(path);
+        if (replacing) {
+            std::filesystem::remove(backup,ignored);
+            std::filesystem::rename(path,backup);
+        }
+        std::filesystem::rename(temp,path);
+        if (replacing) std::filesystem::remove(backup,ignored);
+    } catch (...) { if (fd>=0) close(fd); unlink(temp.c_str()); throw; }
 #else
     auto temp=path.string()+".tmp-XXXXXX";
     int fd=mkstemp(temp.data());
@@ -273,6 +312,52 @@ void SaveStore::stage_automap(std::string digest,const game::Exploration& explor
     automap_.put(std::move(digest),exploration);automap_dirty_=true;
     automap_wait_=automap_backoff_=0;   // a new record is tried at the next flush
 }
+void SaveStore::load_save_times() {
+    if(save_times_loaded_)return;
+    ensure_lock();
+    save_times_loaded_=true;
+    try {
+        if(std::filesystem::status(save_times_path()).type()==std::filesystem::file_type::not_found)return;
+        save_times_=parse_save_times(read_text_file(save_times_path(),save_times_max_bytes,"save times file"));
+    } catch(const std::exception& e) {
+        // Only display data: start without times; the next save replaces it.
+        save_times_={};
+        std::cerr<<"Save times unusable; slots show no times until saved again: "<<save_times_path().string()<<": "<<e.what()<<'\n';
+    }
+}
+void SaveStore::stage_save_time(std::string digest,std::int64_t seconds) {
+    load_save_times();
+    save_times_[std::move(digest)]=seconds;save_times_dirty_=true;
+}
+std::array<std::int64_t,5> SaveStore::slot_save_times(const Memory::CartridgeRam& image) {
+    namespace dungeon=game::dungeon;
+    std::array<std::int64_t,5> result{};
+    load_save_times();
+    for(unsigned slot=1;slot<=dungeon::save_slots;++slot) {
+        if(!image[dungeon::slot_used_flag(slot)])continue;
+        const auto found=save_times_.find(sha256(std::span(image).subspan(dungeon::slot_offset(slot),dungeon::game_block_bytes)));
+        if(found!=save_times_.end())result[slot-1]=found->second;
+    }
+    return result;
+}
+std::optional<std::string> SaveStore::flush_save_times(const Memory::CartridgeRam& image) {
+    try {
+        load_save_times();
+        // As for the automap: keep the records of the slots on disk and of
+        // the image about to be written.
+        auto keep=used_slot_digests(image);
+        try { keep.merge(used_slot_digests(load())); } catch(const std::exception&) {}
+        auto next=save_times_;prune_save_times(next,keep);
+        automap_writer_(save_times_path(),write_save_times(next));
+        save_times_=std::move(next);save_times_dirty_=save_times_reported_=false;
+        return {};
+    } catch(const std::exception& e) {
+        // Kept dirty: tried again at the next save, power cycle or exit.
+        if(save_times_reported_)return {};
+        save_times_reported_=true;
+        return "Save times write failed; retrying at the next save: "+save_times_path().string()+": "+e.what();
+    }
+}
 std::optional<std::string> SaveStore::flush_automap(const Memory::CartridgeRam& image) {
     try {
         load_automap();
@@ -328,6 +413,8 @@ std::optional<std::string> SaveStore::flush(Memory& memory,bool retry_now) {
         else --automap_wait_;
     }
     if (!raw) return map_error;
+    if (save_times_dirty_) if (auto error=flush_save_times(memory.cartridge_ram()))
+        map_error=map_error ? *map_error+"\n"+*error : *error;
     retry_=true;
     try {
         ensure_lock();

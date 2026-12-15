@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "app/frame_driver.h"
 #include "app/host.h"
+#include "app/color_palette.h"
 #include "app/retro_screen.h"
 #include "app/translation_credits.h"
 #include "app/retro_font.h"
@@ -9,7 +10,10 @@
 #include "game/retro_events.h"
 #include "rom/sha1.h"
 #include "app/automap_store.h"
+#include "game/menu.h"
 #include <stdexcept>
+#include <iostream>
+#include <ctime>
 #include <algorithm>
 
 namespace psmodern::app {
@@ -117,6 +121,7 @@ void FrameDriver::activate(const game::Options& options) {
     if(game::register_routines(next,sha1(*rom_),options)) require_observed_entries(next);
     else guard_observed_instructions(next);
     routines_=std::move(next);effective_=options;
+    retro_text_.set_quick_pauses(options.quick_pauses);
 }
 namespace {
 bool same_catalogue(const RoutineRegistry& a,const RoutineRegistry& b) {
@@ -175,6 +180,7 @@ void FrameDriver::install_language(LanguageTarget target) {
     const auto* source=japanese_ ? &japanese_data_->source :
         script_ ? translation_sources_[i][std::size_t(*script_)].get() : nullptr;
     retro_text_=retro::RetroTextSession(source);
+    retro_text_.set_quick_pauses(effective_.quick_pauses);
     reset_retro();
     effective_interface_=resolve_interface(store_.interface_preference(),script_,original_only_,japanese_);
     set_clean_background(effective_interface_==InterfaceMode::enhanced);
@@ -256,6 +262,7 @@ void FrameDriver::track(std::uint16_t pc) {
         log({MapEvent::Kind::sample,machine_->cycles(),sample.floor,sample.cell,sample.facing});
     } else if(pc==dungeon::after_save.address) {
         auto digest=automap_digest(block());
+        store_.stage_save_time(digest,static_cast<std::int64_t>(std::time(nullptr)));
         store_.stage_automap(digest,tracker_->exploration());
         log({MapEvent::Kind::stage,machine_->cycles(),0,0,0,std::move(digest)});
     } else if(pc==dungeon::after_load.address) {
@@ -370,7 +377,7 @@ bool FrameDriver::render_retro(std::span<std::uint32_t> pixels,const WidePicture
     if (caption && !japanese_caption)
         retro::render_opening_caption(pixels,*retro_shown_.translation);
     if (wide) for (int y=0;y<192;++y) for (int x=0;x<8;++x)
-        pixels[y*256+x]=rgb((*wide)[y*wide_width+wide_centre_x+x]);
+        pixels[y*256+x]=display_rgb((*wide)[y*wide_width+wide_centre_x+x]);
     const retro::Cartridge data(*frame->state.rom,frame->state.ram,retro_shown_.translation);
     const retro::FieldMotion field(data,frame->window_table,retro_shown_.windows.battle(data));
     if (!japanese_caption && !field.visible() && !retro_shown_.windows.paced_dialogue() && !retro_shown_.windows.open.any() &&
@@ -390,7 +397,7 @@ bool FrameDriver::render_retro(std::span<std::uint32_t> pixels,const WidePicture
         // font. Interpolate the helper colours between them at scan time.
         const auto palette=frame->palette[i];
         if (palette==(63u<<6)) { pixels[i]=color; continue; }
-        const auto ink=rgb(palette>>6), paper=rgb(palette&63);
+        const auto ink=display_rgb(palette>>6), paper=display_rgb(palette&63);
         std::uint32_t result=0xff000000;
         for (unsigned shift:{0u,8u,16u}) {
             const int lo=(paper>>shift)&255, hi=(ink>>shift)&255;
@@ -485,7 +492,14 @@ FrameOutput FrameDriver::run(const FrameInput& input,bool last_in_batch) {
                     retro_windows_.clear_dialogue();
                     retro_text_.clear_dialogue();
                 }
-                if (game::retro_window_entry(pc)) retro_windows_.observe(*machine_,pc);
+                if (game::retro_window_entry(pc)) {
+                    retro_windows_.observe(*machine_,pc);
+                    // The slot window (00:39A5 in the field, 00:39B1 on the
+                    // title's Continue): the times of the slots it lists.
+                    if (tracker_ && (pc==0x39a5 || pc==0x39b1))
+                        try { retro_windows_.save_times=store_.slot_save_times(machine_->memory().cartridge_ram()); }
+                        catch(const std::exception& error) { retro_windows_.save_times={}; std::cerr<<error.what()<<'\n'; }
+                }
                 const retro::ScopedJapaneseFont japanese_font(japanese_ ? &japanese_data_->font : nullptr);
                 if (auto resume=retro_text_.observe(*machine_,pc,retro_windows_)) return resume;
             }

@@ -329,8 +329,10 @@ void RetroTextSession::clear_dialogue() {
 }
 void RetroTextSession::reset() {
     const auto revision=revision_;
+    const bool quick=quick_pauses_;
     *this=RetroTextSession(source_);
     revision_=revision;
+    quick_pauses_=quick;
 }
 void RetroTextSession::Wait::restore(Machine& m) const {
     auto& cpu=m.cpu();
@@ -353,7 +355,7 @@ std::uint16_t RetroTextSession::finish_terminal(Machine& m) {
         // The layout origin is still on the stack. Its native final CALL
         // provides a real return to the POP DE/RET for either countdown.
         if (ending_==TextEnd::interruptible || ending_==TextEnd::delay) {
-            shorten_alternate_delay_=ending_==TextEnd::interruptible;
+            shorten_alternate_delay_=ending_==TextEnd::interruptible || (ending_==TextEnd::delay && quick_pauses_);
             return 0x33d1;
         }
         view_={};
@@ -362,7 +364,7 @@ std::uint16_t RetroTextSession::finish_terminal(Machine& m) {
     switch (ending_) {
     case TextEnd::button: return 0x337a; // bare RET to the printer's actual caller
     case TextEnd::interruptible: return 0x2d33;
-    case TextEnd::delay: return 0x2d47;
+    case TextEnd::delay: return quick_pauses_ ? 0x2d33 : 0x2d47;
     case TextEnd::immediate:
         m.cpu().af.uint8_values.at_1=0x62;
         return 0x3204; // finish with the native comparison and its flags

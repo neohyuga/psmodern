@@ -124,6 +124,8 @@ InputSnapshot held_input(SDL_Window* window,const Controller& controller,const E
     InputSnapshot input;
 #ifdef __ANDROID__
     input.focused=android_foreground();
+#elif defined(__SWITCH__)
+    input.focused=true; // no window manager: SDL reports no keyboard focus
 #else
     input.focused=SDL_GetKeyboardFocus()==window;
 #endif
@@ -156,6 +158,8 @@ Display open_display(const std::string& title) {
     // looks up a closest mode that must equal the current one, and the style
     // is never applied when that lookup fails.
     constexpr Uint32 window_flags=SDL_WINDOW_RESIZABLE|SDL_WINDOW_ALLOW_HIGHDPI|SDL_WINDOW_FULLSCREEN_DESKTOP;
+#elif defined(__SWITCH__)
+    constexpr Uint32 window_flags=SDL_WINDOW_FULLSCREEN_DESKTOP;
 #else
     constexpr Uint32 window_flags=SDL_WINDOW_RESIZABLE|SDL_WINDOW_ALLOW_HIGHDPI;
 #endif
@@ -419,7 +423,7 @@ void present(Display& display,const PictureTarget* target,const std::function<vo
     SDL_RenderPresent(renderer);
 }
 void toggle_fullscreen(SDL_Window* window) {
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(__SWITCH__)
     return;
 #endif
     const bool fullscreen=SDL_GetWindowFlags(window)&SDL_WINDOW_FULLSCREEN_DESKTOP;
@@ -445,6 +449,9 @@ void Audio::open(double now) {
     retry_at_=now+1;
     SDL_AudioSpec wanted{},got{};
     wanted.freq=48000; wanted.format=AUDIO_S16SYS; wanted.channels=1; wanted.samples=512;
+#ifdef __SWITCH__
+    wanted.samples=2048; // the console's audio service hands buffers back in coarse steps
+#endif
     if (!(SDL_WasInit(SDL_INIT_AUDIO)&SDL_INIT_AUDIO)) SDL_InitSubSystem(SDL_INIT_AUDIO);
     device_=SDL_OpenAudioDevice(nullptr,0,&wanted,&got,SDL_AUDIO_ALLOW_FREQUENCY_CHANGE);
     if (!device_) {
@@ -453,6 +460,8 @@ void Audio::open(double now) {
     }
     hz_=got.freq; resampler_=std::make_unique<Resampler>(hz_);
     std::cerr<<"Audio: "<<SDL_GetCurrentAudioDriver()<<", "<<hz_<<" Hz, mono S16, buffer "<<got.samples<<" samples.\n";
+    std::cerr<<"Audio device: channels="<<int(got.channels)<<" format=0x"<<std::hex<<got.format<<std::dec<<" size="<<got.size<<'\n';
+    opened_at_=SDL_GetTicks64();
     warned_=false; reset();
 }
 void Audio::pause(bool paused) {
@@ -506,6 +515,12 @@ void Audio::submit(std::span<const std::int16_t> input,double now,std::uint64_t 
     }
 }
 void Audio::report() const {
+    // Samples the device has taken so far over wall time: 1.0 is real time.
+    if (device_ && opened_at_) {
+        const double seconds=(SDL_GetTicks64()-opened_at_)/1000.0;
+        const double consumed=double(submitted_)+audio_target_seconds*hz_-SDL_GetQueuedAudioSize(device_)/2.0;
+        if (seconds>1) std::cerr<<"audio_drain_rate="<<consumed/(seconds*hz_)<<" (1.0 is real time)\n";
+    }
     std::cerr<<"audio_queue_ms="<<queue_min_*1000<<".."<<queue_max_*1000
              <<" underruns="<<underruns_<<" queue_resets="<<resets_
              <<" submitted="<<submitted_<<" nonzero="<<nonzero_

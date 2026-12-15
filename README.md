@@ -14,7 +14,7 @@ English | [Português (Brasil)](README.pt-BR.md)
 > or the Brazilian Tec Toy release).
 
 **PSModern** is an open-source C++ reimplementation of **Phantasy Star** (Sega
-Master System, 1987/88) for **Windows, macOS, and Android** with cross-platform
+Master System, 1987/88) for **Windows, macOS, Linux, and Android** with cross-platform
 saves. **The entire game is playable from start to finish** in English or
 Portuguese, with the same picture, sound, rules, and timing as the original
 cartridge — plus optional quality-of-life features that all start off.
@@ -47,14 +47,15 @@ Turn on only what you want from the in-game **Options** menu (`Escape` or
 controller `Y` while exploring):
 
 - **Adjustable encounters & rewards:** scale random encounters (`0%` to `200%`)
-  and battle EXP / Meseta (`100%` to `400%`). Setting **25% encounters** and
+  battle EXP (`100%` to `400%`) and, separately if you like, Meseta (`100%`
+  to `800%`). Setting **25% encounters** and
   **400% EXP / Meseta** gives a pace similar to the Nintendo Switch SEGA AGES
   easy mode. Story and fixed fights never change.
 - **Dungeon automap:** press `M` (or controller `X`) inside a dungeon to view
   the parts of the current floor you have explored, saved alongside each slot.
 - **Widescreen:** widens the world map, towns, and spaceship flights to
-  up to `344x192` using the cartridge's own map data and tiles (on Windows and
-  macOS it shows 320 to 344 columns to suit the shape of your screen, so 16:10
+  up to `344x192` using the cartridge's own map data and tiles (on Windows,
+  macOS and Linux it shows 320 to 344 columns to suit the shape of your screen, so 16:10
   screens are filled too). Battles, menus, and
   dungeons stay centered in their original `256x192` frame. Choose `ON` for
   sharp integer scaling or `FILL` to use more of the screen with light
@@ -62,6 +63,11 @@ controller `Y` while exploring):
 - Choose **CRT TV** under **Picture and sound → Picture filter** to give the
   picture the phosphor grille and light spread of a colour TV tube. One
   switch works with Original, Enhanced and all widescreen settings.
+- **Colors:** **Picture and sound → Colors** offers `Soft` (gentler, less
+  harsh primaries) and `Vivid` (deeper shadows, stronger colour) beside the
+  cartridge's `Original` colours. No game art is changed or stored.
+- **Save times:** with Enhanced windows, the slot window shows when each slot
+  was saved and marks the most recent one.
 - **Fast-forward (`1x` / `2x` / `4x`):** press `Tab` (or `RB`) to speed up
   gameplay while keeping music and sound effects at normal tempo and pitch.
 - **Enhanced interface (experimental, untested):** optional UI mode
@@ -138,6 +144,19 @@ Optional add-ons:
 > macOS 15 or later, try to open it once, then click **Open Anyway** in
 > **System Settings > Privacy & Security**.
 
+### Linux (x86_64)
+
+1. Download `PSModern-<version>-linux-x86_64.AppImage` from the
+   [Releases page][releases].
+2. Make it executable (`chmod +x PSModern-*.AppImage`, or **Properties →
+   Permissions** in your file manager) and launch it.
+
+> [!NOTE]
+> The ROM picker uses your desktop's file dialog through `kdialog` (KDE) or
+> `zenity` (GNOME and others). Without either, pass the ROM path on the
+> command line. If the AppImage will not start, install FUSE 2 or run it with
+> `--appimage-extract-and-run`.
+
 ### Android (ARM, Android 7.0+)
 
 1. Download `PSModern-<version>-android-arm.apk` from the
@@ -159,11 +178,12 @@ Saves use the original cartridge `.sav` format (compatible with Master System
 emulators) alongside a `.bak` backup and small companion files for options and
 dungeon maps. All languages and platforms share the same save format.
 
-To move saves between Windows, macOS, and Android, close PSModern on both
+To move saves between Windows, macOS, Linux, and Android, close PSModern on both
 devices, back up the destination folder, and copy the files inside `shared/`:
 
 - **Windows:** `%APPDATA%\PSModern\shared`
 - **macOS:** `~/Library/Application Support/PSModern/shared`
+- **Linux:** `~/.config/PSModern/shared` (`$XDG_CONFIG_HOME/PSModern/shared` if set)
 - **Android:** `Android/data/org.psmodern.game/files/shared/`
 
 ## Quick controls
@@ -186,7 +206,7 @@ On a Mac keyboard, `Enter`, `Backspace`, and `Alt` are `Return`, `Delete`, and
 `Option`.
 
 You can also launch from the command line (on macOS, use
-`PSModern.app/Contents/MacOS/PSModern`):
+`PSModern.app/Contents/MacOS/PSModern`; on Linux, the AppImage):
 
 ```sh
 psmodern.exe "path/to/your-game.sms" --encounter-rate 25 --experience-rate 400
@@ -212,6 +232,10 @@ ctest --test-dir build-rel --output-on-failure
   `tools/package-macos.sh <output-folder>` builds SDL2 and the universal
   `PSModern.app`; see [macOS build](docs/dependencies.md#macos-build) for
   development builds and tests.
+- **Linux:** with a C++20 compiler, CMake, Ninja, and SDL2 development
+  files, configure with `-DCMAKE_PREFIX_PATH=<sdl2-prefix>` if SDL2 is not
+  installed system-wide; `tools/package-linux.sh <output-folder>` builds the
+  AppImage. See [Linux build](docs/dependencies.md#linux-build).
 - **Android:** follow the
   [Android build guide](docs/dependencies.md#android-family-build) to build the
   APK yourself.

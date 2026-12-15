@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "app/retro_screen.h"
+#include "app/save_times.h"
+#include <ctime>
 #include "app/translation_pack.h"
 
 #include "app/retro_cartridge.h"
@@ -769,14 +771,24 @@ private:
     void saves() const {
         const bool tracked=w.motion(Window::saves)!=nullptr;
         const bool active=has_selector(Window::saves) && (!tracked || cart.word(0xc269)==cart.word(0x39c8));
+        // Save times widen the window to the right; the latest is green (gold
+        // is the cursor).
+        int latest=-1;
+        for (unsigned i = 0; i < w.save_times.size(); ++i)
+            if (w.save_times[i] && !w.save_names[i].empty() && (latest<0 || w.save_times[i]>w.save_times[latest])) latest=int(i);
+        const auto now=static_cast<std::int64_t>(std::time(nullptr));
+        const auto style=lang==PlayLanguage::portuguese ? SaveTimeStyle::portuguese :
+            lang==PlayLanguage::japanese ? SaveTimeStyle::numeric : SaveTimeStyle::english;
         list_motion(Window::saves,4,66,2,11,11,5,[&](const Screen& layer) {
-            layer.panel(80, 4, 96, 66);
+            layer.panel(80, 4, latest<0 ? 96 : 136, 66);
             for (unsigned i = 0; i < w.save_names.size(); ++i) {
                 const int y = 11 + 11 * static_cast<int>(i);
                 const bool selected=i==cursor && active;
                 if (!tracked) layer.marked(86,y,selected);
                 else if (w.save_arrow==int(i)) layer.label(86,y,"▸",gold);
                 layer.label(93,y,to_string(i+1)+"  "+w.save_names[i],row_color(selected,true));
+                if (latest>=0 && w.save_times[i] && !w.save_names[i].empty())
+                    layer.value(209,y,format_save_time(w.save_times[i],style,now),int(i)==latest ? green : grey);
             }
         });
     }

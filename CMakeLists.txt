@@ -6,6 +6,10 @@ set(CMAKE_CXX_FLAGS_RELWITHDEBINFO "-O2 -g" CACHE STRING "RelWithDebInfo flags")
 set(CMAKE_OBJCXX_FLAGS_RELWITHDEBINFO "-O2 -g" CACHE STRING "RelWithDebInfo flags")  # macOS platform layer
 project(PSModern VERSION 1.10.2 LANGUAGES C CXX)
 
+if(NINTENDO_SWITCH)
+  # The Release build type stops at -O2; the desktop targets get -O3 below.
+  add_compile_options(-O3)
+endif()
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -124,7 +128,7 @@ if(MINGW)
 endif()
 add_library(psmodern_replay src/replay/recording.cpp src/replay/verification.cpp src/replay/census.cpp)
 target_link_libraries(psmodern_replay PUBLIC psmodern_game)
-if(NOT ANDROID)
+if(NOT ANDROID AND NOT NINTENDO_SWITCH)
   # The test oracle (milestone 14): the frozen native machine on the pinned
   # core and the lockstep dual run. Linked only by the tests and the runner.
   add_library(psmodern_oracle src/oracle/native_machine.cpp src/oracle/lockstep.cpp)
@@ -140,7 +144,7 @@ if(NOT ANDROID)
   endif()
 endif()
 configure_file(cmake/PSModernVersion.h.in ${CMAKE_CURRENT_BINARY_DIR}/generated/PSModernVersion.h @ONLY)
-add_library(psmodern_app src/app/host.cpp src/app/touch_controls.cpp src/app/settings.cpp src/app/rom_list.cpp src/app/rom_import.cpp src/app/start_screen.cpp src/app/save_store.cpp src/app/frame_driver.cpp src/app/wide_view.cpp src/app/tempo_audio.cpp src/app/options_menu.cpp
+add_library(psmodern_app src/app/host.cpp src/app/touch_controls.cpp src/app/settings.cpp src/app/rom_list.cpp src/app/rom_import.cpp src/app/start_screen.cpp src/app/save_store.cpp src/app/frame_driver.cpp src/app/color_palette.cpp src/app/save_times.cpp src/app/wide_view.cpp src/app/tempo_audio.cpp src/app/options_menu.cpp
   src/app/automap_store.cpp src/app/automap_screen.cpp src/app/bindings.cpp src/app/controls_screen.cpp
   src/app/language.cpp src/app/session_roms.cpp src/app/localization.cpp src/app/language_screen.cpp src/app/shared_save.cpp
   src/app/clean_background.cpp src/app/retro_font.cpp src/app/retro_screen.cpp src/app/retro_field_motion.cpp src/app/retro_helpers.cpp src/app/retro_play_text.cpp src/app/retro_cartridge.cpp src/app/retro_text.cpp src/app/retro_windows.cpp src/app/retro_menu_motion.cpp
@@ -158,6 +162,23 @@ if(ANDROID)
   target_link_libraries(main PRIVATE psmodern_app SDL2::SDL2 log)
   return()
 endif()
+if(NINTENDO_SWITCH)
+  # Homebrew .nro (devkitA64 + libnx + switch-sdl2). No launcher, no tests, no
+  # oracle: the program plays the ROM in sdmc:/switch/PSModern/roms/.
+  add_library(psmodern_platform STATIC src/app/platform_switch.cpp src/app/translation_download_curl.cpp)
+  # The HTTPS transport (the translation download) carries the CA bundle devkitPro ships.
+  set_source_files_properties(src/app/translation_download_curl.cpp PROPERTIES COMPILE_DEFINITIONS
+    "CA_BUNDLE_PATH=\"${DEVKITPRO}/pacman/etc/ssl/certs/cacert.pem\"")
+  target_include_directories(psmodern_platform PRIVATE ${DEVKITPRO}/portlibs/switch/include)
+  target_link_libraries(psmodern_platform PUBLIC psmodern_app SDL2::SDL2 PRIVATE curl mbedtls mbedx509 mbedcrypto z nx)
+  add_executable(psmodern src/app/main.cpp src/app/sdl_host.cpp src/app/start_loop.cpp)
+  target_link_libraries(psmodern PRIVATE psmodern_platform)
+  add_custom_command(TARGET psmodern POST_BUILD
+    COMMAND ${DEVKITPRO}/tools/bin/nacptool --create "PSModern" "PSModern" "${PROJECT_VERSION}" psmodern.nacp
+    COMMAND ${DEVKITPRO}/tools/bin/elf2nro $<TARGET_FILE:psmodern> PSModern.nro --nacp=psmodern.nacp
+    BYPRODUCTS PSModern.nro psmodern.nacp)
+  return()
+endif()
 add_executable(psmodern_replay_runner src/replay/main.cpp)
 set_target_properties(psmodern_replay_runner PROPERTIES OUTPUT_NAME psmodern_replay)
 target_link_libraries(psmodern_replay_runner PRIVATE psmodern_replay psmodern_oracle)
@@ -166,6 +187,11 @@ if(APPLE)
   add_library(psmodern_platform STATIC src/app/platform_macos.mm src/app/translation_download_curl.cpp)
   target_compile_options(psmodern_platform PRIVATE $<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>)
   target_link_libraries(psmodern_platform PRIVATE curl "-framework AppKit" "-framework UniformTypeIdentifiers")
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  # Linux: libcurl is loaded at run time (translation_download_linux.cpp), so
+  # the program carries no link to one distribution's libcurl.
+  add_library(psmodern_platform STATIC src/app/platform_linux.cpp src/app/translation_download_linux.cpp)
+  target_link_libraries(psmodern_platform PRIVATE ${CMAKE_DL_LIBS})
 else()
   add_library(psmodern_platform STATIC src/app/platform_windows.cpp)
 endif()
@@ -186,7 +212,8 @@ if(WIN32)
   set_target_properties(psmodern PROPERTIES WIN32_EXECUTABLE TRUE)
   target_link_libraries(psmodern_platform PRIVATE comdlg32 shell32 ole32 wininet)
 endif()
-if(NOT APPLE)
+if(WIN32)
+  # Windows finds SDL2.dll beside the program; Linux uses the loader's search.
   add_custom_command(TARGET psmodern POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:SDL2::SDL2> $<TARGET_FILE_DIR:psmodern>)
 endif()

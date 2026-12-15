@@ -31,7 +31,8 @@ SettingsImage parse_settings(std::string_view text) {
     if(text.empty() || text.size()>1024)throw std::runtime_error("Invalid settings file size.");
     std::istringstream input{std::string(text)};std::string line;
     if(!std::getline(input,line) || (line!="psmodern-options 1" && line!="psmodern-options 2" && line!="psmodern-options 3" &&
-        line!="psmodern-options 4" && line!="psmodern-options 5" && line!="psmodern-options 6"))
+        line!="psmodern-options 4" && line!="psmodern-options 5" && line!="psmodern-options 6" &&
+        line!="psmodern-options 7" && line!="psmodern-options 8"))
         throw std::runtime_error("Unsupported settings format or version.");
     const int version=line.back()-'0';
     auto record=[&](std::string_view name,bool optional)->std::optional<SettingsRecord> {
@@ -63,6 +64,12 @@ SettingsImage parse_settings(std::string_view text) {
                 throw std::runtime_error("Invalid settings interface token.");
             result.interface_preference=token=="1" ? InterfaceMode::enhanced : InterfaceMode::original;
         }
+        // Version 7 adds the meseta rate (0: the experience rate, as before
+        // it); version 8 adds the message pauses switch (0 original, 1 quick).
+        std::string meseta="0",pauses="0";
+        if(version>=7 && !(row>>meseta))throw std::runtime_error("Invalid settings meseta percentage.");
+        if(version>=8 && !(row>>pauses))throw std::runtime_error("Invalid settings pauses token.");
+        if(pauses!="0" && pauses!="1")throw std::runtime_error("Invalid settings pauses token.");
         if(row>>extra)throw std::runtime_error("Trailing settings record data.");
         auto percent=[](const std::string& text) {
             unsigned value=0;
@@ -71,7 +78,7 @@ SettingsImage parse_settings(std::string_view text) {
                 throw std::runtime_error("Invalid settings percentage token.");
             return value;
         };
-        result.options={percent(encounter),percent(experience)};
+        result.options={percent(encounter),percent(experience),percent(meseta),pauses=="1"};
         valid(result);return result;
     };
     SettingsImage result;result.committed=*record("committed",false);
@@ -86,7 +93,14 @@ std::string write_settings(const SettingsImage& image) {
     const bool enhanced=image.committed.interface_preference==InterfaceMode::enhanced ||
         (image.pending && image.pending->interface_preference==InterfaceMode::enhanced) ||
         (image.backup && image.backup->interface_preference==InterfaceMode::enhanced);
-    const int version=enhanced ? 6 : widest==WidescreenMode::fill ? 5 : uses_wide_canvas(widest) ? 3 : 2;
+    // Version 8 only while a record has quick pauses on, version 7 while one
+    // sets meseta apart, so files that use neither stay readable by earlier
+    // PSModern builds.
+    auto any=[&](auto test) { return test(image.committed) || test(image.pending) || test(image.backup); };
+    const bool quick=any([](const std::optional<SettingsRecord>& v) { return v && v->options.quick_pauses; });
+    const bool separate_meseta=any([](const std::optional<SettingsRecord>& v) {
+        return v && v->options.meseta_percent!=game::meseta_follows_experience; });
+    const int version=quick ? 8 : separate_meseta ? 7 : enhanced ? 6 : widest==WidescreenMode::fill ? 5 : uses_wide_canvas(widest) ? 3 : 2;
     std::string result="psmodern-options "+std::to_string(version)+"\n";
     auto record=[&](std::string_view name,const std::optional<SettingsRecord>& value) {
         result+=name;result+=' ';
@@ -94,7 +108,9 @@ std::string write_settings(const SettingsImage& image) {
         valid(*value);result+=value->digest+" "+std::to_string(value->options.encounter_percent)+" "+
             std::to_string(value->options.experience_percent)+" "+(value->automap ? "1" : "0");
         if(version>=3)result+=" "+std::to_string(static_cast<int>(value->widescreen));
-        if(version==6)result+=value->interface_preference==InterfaceMode::enhanced ? " 1" : " 0";
+        if(version>=6)result+=value->interface_preference==InterfaceMode::enhanced ? " 1" : " 0";
+        if(version>=7)result+=" "+std::to_string(value->options.meseta_percent);
+        if(version>=8)result+=value->options.quick_pauses ? " 1" : " 0";
         result+='\n';
     };
     record("committed",image.committed);record("pending",image.pending);record("backup",image.backup);return result;

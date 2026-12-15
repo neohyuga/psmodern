@@ -153,6 +153,7 @@ private:
     int hz_=48000;
     std::unique_ptr<Resampler> resampler_;
     double retry_at_=0;
+    std::uint64_t opened_at_=0; // SDL ticks (ms) when the device opened
     bool warned_=false;
     bool paused_=false;
     unsigned underruns_=0, resets_=0;

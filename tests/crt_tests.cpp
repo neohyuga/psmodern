@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "app/crt_filter.h"
 #include "app/crt_preference.h"
+#include "app/color_palette.h"
 #include "app/save_store.h"
 #include "temporary_cleanup.h"
 #include <algorithm>
@@ -104,6 +105,43 @@ void storage() {
     }
     save_crt_preference(folder,false);require(!load_crt_preference(folder),"Turning CRT off did not persist.");
 }
+void palettes() {
+    // Original is exactly the cartridge conversion; the others change every
+    // saturated colour, keep each colour opaque, and keep black and white
+    // near the ends.
+    const auto& original=palette_colors(ColorPalette::original);
+    for (unsigned i=0;i<64;++i) require(original[i]==rgb(static_cast<std::uint8_t>(i)),"Original palette must equal rgb().");
+    for (auto palette:{ColorPalette::soft,ColorPalette::vivid}) {
+        const auto& colors=palette_colors(palette);
+        unsigned changed=0;
+        for (unsigned i=0;i<64;++i) {
+            require((colors[i]>>24)==0xff,"Palette colours must be opaque.");
+            changed+=colors[i]!=original[i];
+        }
+        require(changed>=60,"A corrected palette should change nearly every colour.");
+        require((colors[0]&0xffffff)<0x080808 && ((colors[63]>>16)&255)>=0xe0,"Black and white should stay near the ends.");
+    }
+    require(color_palette()==ColorPalette::original && display_rgb(3)==rgb(3),"display_rgb starts with the original colours.");
+    set_color_palette(ColorPalette::vivid);
+    require(display_rgb(3)==palette_colors(ColorPalette::vivid)[3] && display_rgb(64+3)==display_rgb(3),"display_rgb follows the active palette.");
+    set_color_palette(ColorPalette::original);
+    require(display_rgb(48)==rgb(48),"Original restores the cartridge colours.");
+
+    const auto folder=std::filesystem::temp_directory_path()/("psmodern-palette-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    require(std::filesystem::create_directory(folder),"Expected a fresh palette test folder.");
+    struct Cleanup { std::filesystem::path path; ~Cleanup(){psmodern::test::remove_temporary_folder(path);} } cleanup{folder};
+    require(load_palette_preference(folder)==ColorPalette::original && std::filesystem::is_empty(folder),"Missing palette preference should be Original without writing.");
+    for (auto palette:{ColorPalette::soft,ColorPalette::vivid,ColorPalette::original}) {
+        save_palette_preference(folder,palette);
+        require(load_palette_preference(folder)==palette,"Palette selection did not survive reload.");
+    }
+    const auto path=folder/"palette.txt";
+    atomic_text(path,"psmodern-palette 1\r\nsoft\r\n");require(load_palette_preference(folder)==ColorPalette::soft,"CRLF palette preference failed.");
+    for (const std::string& bad:std::array<std::string,3>{"psmodern-palette 2\nsoft\n","psmodern-palette 1\nsepia\n",std::string(80,'x')}) {
+        atomic_text(path,bad);require(load_palette_preference(folder)==ColorPalette::original,"Bad palette preference did not fall back to Original.");
+        require(read_text_file(path,128,"test")==bad,"Corrupt palette preference was overwritten during load.");
+    }
 }
-int main() try { optics();physical_grille();storage();return 0; }
+}
+int main() try { optics();physical_grille();storage();palettes();return 0; }
 catch (const std::exception& e) { std::cerr<<e.what()<<'\n';return 1; }

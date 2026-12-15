@@ -7,6 +7,7 @@
 #include "app/language_screen.h"
 #include "app/sound_preference.h"
 #include "app/crt_preference.h"
+#include "app/color_palette.h"
 #include "app/frame_driver.h"
 #include "app/shared_save.h"
 #include "app/start_loop.h"
@@ -69,8 +70,9 @@ int play(const SessionRoms& session,Display* launcher_display,const std::optiona
         std::cerr<<error.what()<<'\n';message(std::string(ui_text(UiText::legacy_failed,language)));return 1;
     }
     if(!store)return play_cancelled;
-#ifdef __ANDROID__
-    // SDLActivity runs native code on a Java thread with a small stack.
+#if defined(__ANDROID__) || defined(__SWITCH__)
+    // SDLActivity runs native code on a Java thread with a small stack; a
+    // homebrew main thread's stack is small too.
     auto owned_driver=std::make_unique<FrameDriver>(rom,std::move(*store),overrides,record_path.has_value(),session.sound_rom);
     auto& driver=*owned_driver;
 #else
@@ -136,8 +138,12 @@ int play(const SessionRoms& session,Display* launcher_display,const std::optiona
         Display own_display;
         if(!launcher_display) own_display=open_display(title);
         auto& display=launcher_display ? *launcher_display : own_display;
-        if (recorder) set_crt(display,false);
-        else if (!launcher_display) set_crt(display,load_crt_preference(production_save_folder()));
+        // Recording keeps the cartridge's own colours, as it keeps CRT off.
+        if (recorder) { set_crt(display,false); set_color_palette(ColorPalette::original); }
+        else if (!launcher_display) {
+            set_crt(display,load_crt_preference(production_save_folder()));
+            set_color_palette(load_palette_preference(production_save_folder()));
+        }
         auto* window=display.window.get();
         SDL_SetWindowTitle(window,title.c_str());
         // Milestone 10: the session's canvas, 344 wide with the widescreen
@@ -208,6 +214,9 @@ int play(const SessionRoms& session,Display* launcher_display,const std::optiona
         };
         std::string displayed_title;
         std::map<unsigned,std::uint64_t> present_frames; unsigned present_speed=1;
+        // Host cost since the last report: where a slow machine spends its frame.
+        double emulate_seconds=0,present_seconds=0,input_seconds=0,audio_seconds=0,delay_seconds=0,poll_seconds=0;
+        std::uint64_t emulated=0,presented=0,iterations=0,delays=0;
         auto report=[&]() {
             const auto elapsed=now()-start;
             std::cerr<<"frames="<<frames<<" elapsed_s="<<elapsed
@@ -215,6 +224,16 @@ int play(const SessionRoms& session,Display* launcher_display,const std::optiona
                      <<" lag_rebase_s="<<clock.discarded_seconds()
                      <<" speed="<<clock.speed()<<" sound="<<(driver.fm_selected() ? "fm" : "psg")<<'\n';
             audio.report();
+            if (emulated && presented)
+                std::cerr<<"host_cost emulate_ms_per_frame="<<emulate_seconds*1000/emulated
+                         <<" present_ms_per_picture="<<present_seconds*1000/presented
+                         <<" input_ms_per_frame="<<input_seconds*1000/emulated
+                         <<" audio_ms_per_frame="<<audio_seconds*1000/emulated
+                         <<" poll_ms_per_iteration="<<poll_seconds*1000/std::max<std::uint64_t>(iterations,1)
+                         <<" delay_ms_each="<<delay_seconds*1000/std::max<std::uint64_t>(delays,1)
+                         <<" iterations="<<iterations<<'\n';
+            emulate_seconds=present_seconds=input_seconds=audio_seconds=delay_seconds=poll_seconds=0;
+            emulated=presented=iterations=delays=0;
             // Issue 7: how many game frames each presented picture carried
             // since the last report, at one speed (restarted when it changes).
             if (!present_frames.empty()) {
@@ -228,6 +247,8 @@ int play(const SessionRoms& session,Display* launcher_display,const std::optiona
 #ifdef __ANDROID__
             if (android_foreground()) mobile.layout(!driver.menu_active(),driver.automap_enabled());
 #endif
+            ++iterations;
+            const auto poll_began=now();
             SDL_Event event;
             struct SpeedEvent { bool keyboard,down; };
             std::vector<SpeedEvent> speed_events;
@@ -290,6 +311,22 @@ int play(const SessionRoms& session,Display* launcher_display,const std::optiona
                 }
                 if (pad_is(Action::fullscreen)==true && !controls_screen.visible()) { fullscreen_changed=true; toggle_fullscreen(window); }
             }
+            poll_seconds+=now()-poll_began;
+#ifdef __SWITCH__
+            // Hold + and - together for one second to leave the game; the
+            // Homebrew Menu (NetLoader) takes over again.
+            {
+                static double combo_since=-1;
+                bool plus=false,minus=false;
+                for (int i=0;i<SDL_NumJoysticks();++i)
+                    if (auto* pad=SDL_GameControllerFromInstanceID(SDL_JoystickGetDeviceInstanceID(i))) {
+                        plus|=SDL_GameControllerGetButton(pad,SDL_CONTROLLER_BUTTON_START)!=0;
+                        minus|=SDL_GameControllerGetButton(pad,SDL_CONTROLLER_BUTTON_BACK)!=0;
+                    }
+                if (plus && minus) { if (combo_since<0) combo_since=now(); else if (now()-combo_since>=1.0) quit=true; }
+                else combo_since=-1;
+            }
+#endif
             if (quit) break;
 #ifdef __ANDROID__
             if (!android_foreground()) { SDL_Delay(5); continue; }
@@ -395,6 +432,11 @@ int play(const SessionRoms& session,Display* launcher_display,const std::optiona
                                 set_crt(display,draft.crt);
                                 menu.crt_saved();
                             }
+                            if(menu.palette_changed()) {
+                                save_palette_preference(production_save_folder(),draft.palette);
+                                set_color_palette(draft.palette);
+                                menu.palette_saved();
+                            }
                             if(menu.sound_changed()) {
                                 save_sound_preference(production_save_folder(),draft.sound);
                                 sound_preference=draft.sound;
@@ -418,7 +460,9 @@ int play(const SessionRoms& session,Display* launcher_display,const std::optiona
             }
             const auto count=clock.due(now());
             for (unsigned i=0;i<count;++i) {
+                const auto input_began=now();
                 const auto input=release.filter(console_input(),menu_input.any(),menu_input.focused);
+                input_seconds+=now()-input_began;
 #ifdef __ANDROID__
                 mobile.end_frame();
                 if (!android_foreground()) break;
@@ -437,18 +481,21 @@ int play(const SessionRoms& session,Display* launcher_display,const std::optiona
                     break;
                 }
                 report_slow(driver.menu_active() ? "menu-frame" : "game-frame",began,frames+1);
+                emulate_seconds+=now()-began; ++emulated;
                 if(recorder) recorder->add(input);
                 ++frames; report_save(output.save_error);
                 if(output.audio_error)std::cerr<<*output.audio_error<<'\n';
+                const auto audio_began=now();
                 audio.submit(output.playback ? output.playback->values : output.samples.values,now(),frames,
                     fullscreen_changed ? "fullscreen" : lost_focus || !menu_input.focused ? "unfocused" :
                     driver.menu_active() ? "host-menu" : options_pressed ? "options-request" :
                     input.pads[0].one || input.pads[0].two ? "game-button" : "game",clock.speed(),output.playback_sample_cycles);
+                audio_seconds+=now()-audio_began;
                 if(!was_active && driver.menu_active()) {
                     if(driver.menu_purpose()==HostMenu::map) map_screen.open();
                     else {
                         menu.open({driver.chosen_options(),driver.automap_option(),driver.widescreen_option(),
-                            driver.interface_preference(),display.crt_enabled,sound_preference},driver.options_pending(),preference);
+                            driver.interface_preference(),display.crt_enabled,sound_preference,color_palette()},driver.options_pending(),preference);
                     }
                     release.consume();
                 }
@@ -476,6 +523,7 @@ int play(const SessionRoms& session,Display* launcher_display,const std::optiona
             const auto speed_hint=hint(b,Action::speed),options_hint=hint(b,Action::options),map_hint=hint(b,Action::map);
             const auto current_title=base_title(b)+" - "+std::string(ui_text(UiText::encounters,language))+" "+std::to_string(effective.encounter_percent)+
                 "% - "+std::string(ui_text(UiText::experience_meseta,language))+" "+std::to_string(effective.experience_percent)+"%"+
+                (game::meseta_rate(effective)!=effective.experience_percent ? " / "+std::to_string(game::meseta_rate(effective))+"%" : "")+
                 (driver.options_pending() ? " - "+std::string(ui_text(UiText::changes_waiting,language)) : "")+
                 " - "+std::string(ui_text(UiText::speed,language))+" "+std::to_string(clock.speed())+"X"+(speed_hint.empty() ? "" : " ("+speed_hint+")")+
                 (options_hint.empty() ? "" : " - "+std::string(ui_text(UiText::options,language))+": "+options_hint)+
@@ -523,13 +571,14 @@ int play(const SessionRoms& session,Display* launcher_display,const std::optiona
                 present(display);
 #endif
                 report_slow("present",began,frames);
+                present_seconds+=now()-began; ++presented;
                 if (clock.speed()!=present_speed) { present_frames.clear(); present_speed=clock.speed(); }
                 ++present_frames[count];
             }
             if (now()>=next_report) { report(); next_report=now()+10; }
             // Yield even in the last two milliseconds; the frame clock still
             // decides how many whole frames are due after the sleep.
-            if (clock.deadline()>now()) SDL_Delay(1);
+            if (clock.deadline()>now()) { const auto delay_began=now(); SDL_Delay(1); delay_seconds+=now()-delay_began; ++delays; }
         }
         report();
     } catch (...) { report_save(driver.flush()); throw; }

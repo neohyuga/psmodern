@@ -48,6 +48,26 @@ void codec(){
   check(parse_settings(write_settings(rates))==rates,"25 and 50 both round trip");
   refuses([&]{parse_settings("psmodern-options 2\ncommitted "+a+" 24 400 0\npending -\nbackup -\n");});
  }
+ // Format 7 appears only when a record sets meseta apart; earlier formats read as "same as experience".
+ {
+  SettingsImage split{{a,{25,200,800},true,on,InterfaceMode::enhanced},SettingsRecord{b,{50,400},false},std::nullopt};
+  const auto written=write_settings(split);
+  check(written=="psmodern-options 7\ncommitted "+a+" 25 200 1 1 1 800\npending "+b+" 50 400 0 0 0 0\nbackup -\n","format 7 records");
+  check(parse_settings(written)==split,"format 7 round trip");
+  check(parse_settings("psmodern-options 6\ncommitted "+a+" 25 300 1 1 1\npending -\nbackup -\n").committed.options.meseta_percent==
+        game::meseta_follows_experience,"format 6 meseta follows experience");
+  split.committed.options.meseta_percent=game::meseta_follows_experience;
+  check(write_settings(split).starts_with("psmodern-options 6\n"),"no separate meseta keeps format 6");
+  refuses([&]{parse_settings("psmodern-options 7\ncommitted "+a+" 25 200 1 1 1 300\npending -\nbackup -\n");});
+  refuses([&]{parse_settings("psmodern-options 7\ncommitted "+a+" 25 200 1 1 1\npending -\nbackup -\n");});
+  refuses([&]{parse_settings("psmodern-options 7\ncommitted "+a+" 25 200 1 1 1 800 0\npending -\nbackup -\n");});
+  refuses([&]{parse_settings("psmodern-options 8\ncommitted "+a+" 25 200 1 1 1 800\npending -\nbackup -\n");});
+  refuses([&]{parse_settings("psmodern-options 8\ncommitted "+a+" 25 200 1 1 1 800 2\npending -\nbackup -\n");});
+  // Quick pauses need format 8, and round trip.
+  SettingsImage quick{{a,{100,100,0,true},false},std::nullopt,std::nullopt};
+  check(write_settings(quick)=="psmodern-options 8\ncommitted "+a+" 100 100 0 0 0 0 1\npending -\nbackup -\n" &&
+        parse_settings(write_settings(quick))==quick,"quick pauses use format 8");
+ }
  // Format 2 is written while no record has widescreen on; the automap switch sits beside the options.
  check(text.rfind("psmodern-options 2\n",0)==0,"settings are written as format 2");
  {
@@ -431,8 +451,9 @@ void navigation() {
  check(rig.menu.page()==OptionsPage::home && rig.menu.selected()==3,"return keeps category focus");
  rig.tap({.up=true});rig.tap({.accept=true});
  check(rig.menu.page()==OptionsPage::gameplay,"category opens Gameplay");
- rig.tap({.right=true});rig.tap({.down=true});rig.tap({.right=true});
- rig.tap({.down=true});rig.tap({.right=true});
+ // Encounters 200; Experience 150 then 200; Meseta stays Same; pauses stay Original; automap; windows.
+ rig.tap({.right=true});rig.tap({.down=true});rig.tap({.right=true});rig.tap({.right=true});
+ rig.tap({.down=true});rig.tap({.down=true});rig.tap({.down=true});rig.tap({.right=true});
  rig.tap({.down=true});rig.tap({.right=true});
  check(rig.menu.draft().rates==game::Options{200,200} && rig.menu.draft().automap &&
        rig.menu.draft().interface_mode==InterfaceMode::enhanced,"all gameplay changes are staged");
@@ -454,13 +475,19 @@ void sound_row() {
  MenuRig rig;
  rig.audiovisual();
  rig.menu.sound_available(SoundAvailability::available);
- rig.tap({.right=true});rig.tap({.down=true});rig.tap({.right=true});rig.tap({.down=true});rig.tap({.right=true});
- check(rig.menu.draft().widescreen==WidescreenMode::on && rig.menu.crt_changed() && rig.menu.sound_changed(),
-       "picture, filter, and FM are staged");
+ rig.tap({.right=true});rig.tap({.down=true});rig.tap({.right=true});rig.tap({.down=true});
+ // Colors: Original, Soft, Vivid and around again, both ways.
+ rig.tap({.right=true});check(rig.menu.draft().palette==ColorPalette::soft,"colors step to Soft");
+ rig.tap({.right=true});check(rig.menu.draft().palette==ColorPalette::vivid,"colors step to Vivid");
+ rig.tap({.right=true});check(rig.menu.draft().palette==ColorPalette::original && !rig.menu.palette_changed(),"colors wrap to Original");
+ rig.tap({.left=true});check(rig.menu.draft().palette==ColorPalette::vivid,"colors step back to Vivid");
+ rig.tap({.down=true});rig.tap({.right=true});
+ check(rig.menu.draft().widescreen==WidescreenMode::on && rig.menu.crt_changed() && rig.menu.palette_changed() && rig.menu.sound_changed(),
+       "picture, filter, colors and FM are staged");
  rig.tap({.down=true});
  check(rig.tap({.accept=true})==MenuAction::apply,"the picture page has an explicit Save");
- rig.menu.shared_saved();rig.menu.crt_saved();rig.menu.failed();
- check(!rig.menu.shared_changed() && !rig.menu.crt_changed() && rig.menu.sound_changed(),"retry retains already published settings");
+ rig.menu.shared_saved();rig.menu.crt_saved();rig.menu.palette_saved();rig.menu.failed();
+ check(!rig.menu.shared_changed() && !rig.menu.crt_changed() && !rig.menu.palette_changed() && rig.menu.sound_changed(),"retry retains already published settings");
  rig.tap({.accept=true});rig.menu.sound_saved();rig.menu.saved(false);
  rig.menu.update({},rig.now++);rig.tap({.accept=true});rig.tap({.up=true});rig.tap({.up=true});
  rig.menu.sound_available(SoundAvailability::failed);rig.tap({.right=true});

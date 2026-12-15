@@ -1,8 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "app/translation_download.h"
+#include "app/platform.h"
 #include <curl/curl.h>
+#include <filesystem>
+#include <fstream>
 #include <memory>
 
+#ifdef __SWITCH__
+// The console has no certificate store a program can read: carry the bundle.
+// CA_BUNDLE_PATH is set by CMake to devkitPro's cacert.pem.
+__asm__(".section .rodata\n.global ca_bundle_start\n.global ca_bundle_end\nca_bundle_start:\n.incbin \"" CA_BUNDLE_PATH "\"\nca_bundle_end:\n.byte 0\n.previous\n");
+extern "C" const char ca_bundle_start[],ca_bundle_end[];
+#endif
 namespace psmodern::app {
 namespace {
 size_t receive(char* data,size_t size,size_t count,void* state) {
@@ -23,6 +32,17 @@ void fetch_translation(TranslationDownload& download) {
         if (curl_easy_setopt(request.get(),option,value)!=CURLE_OK) throw std::runtime_error("Cannot configure translation HTTPS request.");
     };
     set(CURLOPT_URL,translation_source_url);
+#ifdef __SWITCH__
+    // This libcurl predates in-memory certificates: give it a file.
+    const auto bundle_path=(production_save_folder()/"cacert.pem").string();
+    const std::size_t bundle_size=ca_bundle_end-ca_bundle_start;
+    std::error_code ignored;
+    if (!std::filesystem::exists(bundle_path,ignored) || std::filesystem::file_size(bundle_path,ignored)!=bundle_size) {
+        std::ofstream file(bundle_path,std::ios::binary|std::ios::trunc);
+        if (!file.write(ca_bundle_start,bundle_size)) throw std::runtime_error("Cannot write the certificate bundle.");
+    }
+    set(CURLOPT_CAINFO,bundle_path.c_str());
+#endif
     set(CURLOPT_NOSIGNAL,1L);
     set(CURLOPT_CONNECTTIMEOUT,10L);
     set(CURLOPT_TIMEOUT,180L);

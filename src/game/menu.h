@@ -407,6 +407,7 @@ namespace psmodern::game {
 void register_menu_engine(RoutineRegistry& registry);
 void register_menu_windows(RoutineRegistry& registry);
 void register_menu_select(RoutineRegistry& registry);
+void register_menu_select(RoutineRegistry& registry, bool quick_pauses);
 void register_menu_field(RoutineRegistry& registry);
 void register_menu_places(RoutineRegistry& registry);
 void register_menu_fades(RoutineRegistry& registry);
