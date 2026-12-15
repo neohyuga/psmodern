@@ -2,6 +2,8 @@
 #include "app/frame_driver.h"
 #include "scaffold.h"
 #include "app/automap_store.h"
+#include "app/save_times.h"
+#include "rom/sha256.h"
 #include "app/host.h"
 #include "app/localization.h"
 #include "game/dungeon_kit.h"
@@ -577,6 +579,68 @@ void hooks_at_depth() {
 }
 // <save>.automap beside the save: write order, pruning, backup and every
 // failure case, with real temporary files and no ROM.
+void save_time_files() {
+    // The file format: records sorted by digest, refused when malformed.
+    const std::string a(64,'a'),b(64,'b');
+    SaveTimes times{{b,1700000000},{a,5}};
+    const auto text=write_save_times(times);
+    check(text=="psmodern-save-times 1\n"+a+" 5\n"+b+" 1700000000\n" && parse_save_times(text)==times,"save times round trip");
+    check(parse_save_times("psmodern-save-times 1\r\n"+a+" 5\r\n")==SaveTimes{{a,5}},"save times accept CRLF");
+    for (const std::string bad:{std::string("psmodern-save-times 2\n"),"psmodern-save-times 1\n"+a+" x\n","psmodern-save-times 1\n"+a.substr(1)+" 5\n",
+                                "psmodern-save-times 1\n"+std::string(64,'A')+" 5\n","psmodern-save-times 1\n"+a+" 5\n"+a+" 6\n","psmodern-save-times 1\n"+a+" \n"}) {
+        bool refused=false;
+        try { (void)parse_save_times(bad); } catch(const std::runtime_error&) { refused=true; }
+        check(refused,"malformed save times are refused");
+    }
+    prune_save_times(times,{b});check(times==SaveTimes{{b,1700000000}},"pruning keeps listed digests");
+    // Display: month and day with the time this year, the year otherwise.
+    const std::int64_t when=1765659900;   // 2025-12-13 21:05 UTC
+    const auto english=format_save_time(when,SaveTimeStyle::english,when), portuguese=format_save_time(when,SaveTimeStyle::portuguese,when);
+    check(english.size()>=11 && english.find(':')!=std::string::npos && portuguese.find(':')!=std::string::npos &&
+          format_save_time(when,SaveTimeStyle::numeric,when).find('/')!=std::string::npos,"save times this year show the time");
+    check(format_save_time(when,SaveTimeStyle::english,when+400LL*86400).ends_with(" 2025"),"older saves show the year");
+    check(format_save_time(0,SaveTimeStyle::english,when).empty(),"no time for unknown saves");
+
+    // The store: a staged time is written beside the save, found by the
+    // slot's contents, and dropped once no slot holds them.
+    Temporary t;
+    Memory m(program());
+    m.write(0xfffc,8);
+    m.write(0x8201,1);m.write(0x8400,11);m.write(0x8800,22);   // slot 1 used, slot 2 not
+    auto slot_digest=[&](unsigned slot) {
+        return sha256(std::span<const std::uint8_t>(m.cartridge_ram()).subspan(slot*0x400,1024));
+    };
+    {
+        SaveStore store(t.path,RomVersion::us_rev_a);
+        check(store.slot_save_times(m.cartridge_ram())==std::array<std::int64_t,5>{},"no times before a save");
+        store.stage_save_time(slot_digest(1),1000);
+        store.stage_save_time(slot_digest(2),2000);   // unused slot: pruned
+        store.stage_save_time(std::string(64,'c'),3000);
+        check(store.save_times_pending(),"a staged time waits for the flush");
+        check(!store.flush(m),"save and times written");
+        check(!store.save_times_pending() && std::filesystem::exists(store.save_times_path()),"times file written");
+    }
+    {
+        SaveStore store(t.path,RomVersion::us_rev_a);
+        const auto found=store.slot_save_times(m.cartridge_ram());
+        check(found[0]==1000 && found[1]==0 && found[2]==0,"the saved slot keeps its time");
+        check(read_text_file(store.save_times_path(),1024,"test")=="psmodern-save-times 1\n"+slot_digest(1)+" 1000\n","only used slots are kept");
+        m.write(0x8401,7);
+        check(store.slot_save_times(m.cartridge_ram())[0]==0,"changed contents (another device's save) show no time");
+    }
+    {
+        // An unusable file is ignored and replaced at the next save.
+        atomic_text(SaveStore(t.path,RomVersion::us_rev_a).save_times_path(),"junk");
+        SaveStore store(t.path,RomVersion::us_rev_a);
+        check(store.slot_save_times(m.cartridge_ram())==std::array<std::int64_t,5>{},"an unusable file gives no times");
+        store.stage_save_time(slot_digest(1),4000);
+        m.write(0x8402,1);
+        store.stage_save_time(slot_digest(1),5000);
+        check(!store.flush(m),"the save is written over an unusable times file");
+    }
+    // The lock is released with the store; a new one reads the new file.
+    check(SaveStore(t.path,RomVersion::us_rev_a).slot_save_times(m.cartridge_ram())[0]==5000,"the unusable file is replaced");
+}
 void automap_files() {
     using game::Exploration;
     auto slot=[](const Memory::CartridgeRam& image,unsigned k) {

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "app/start_loop.h"
 #include "app/crt_preference.h"
+#include "app/color_palette.h"
 #include "app/controls_screen.h"
 #include "app/retro_font.h"
 #include "app/language_screen.h"
@@ -232,6 +233,7 @@ std::optional<SessionRoms> run_launcher(std::optional<Display>& display,Language
     };
     display.emplace(open_display(launcher_title(platform.language)));
     set_crt(*display,load_crt_preference(production_save_folder()));
+    set_color_palette(load_palette_preference(production_save_folder()));
     auto* window=display->window.get();
     platform.window=window;
     refresh_language();

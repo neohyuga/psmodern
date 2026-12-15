@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "app/save_store.h"
 #include "rom/sha256.h"
+#include "game/dungeon.h"
 #include <algorithm>
 #include <atomic>
 #include <span>
 #include <fstream>
+#include <iostream>
 #include <stdexcept>
 #include <system_error>
 #ifdef _WIN32
@@ -273,6 +275,52 @@ void SaveStore::stage_automap(std::string digest,const game::Exploration& explor
     automap_.put(std::move(digest),exploration);automap_dirty_=true;
     automap_wait_=automap_backoff_=0;   // a new record is tried at the next flush
 }
+void SaveStore::load_save_times() {
+    if(save_times_loaded_)return;
+    ensure_lock();
+    save_times_loaded_=true;
+    try {
+        if(std::filesystem::status(save_times_path()).type()==std::filesystem::file_type::not_found)return;
+        save_times_=parse_save_times(read_text_file(save_times_path(),save_times_max_bytes,"save times file"));
+    } catch(const std::exception& e) {
+        // Only display data: start without times; the next save replaces it.
+        save_times_={};
+        std::cerr<<"Save times unusable; slots show no times until saved again: "<<save_times_path().string()<<": "<<e.what()<<'\n';
+    }
+}
+void SaveStore::stage_save_time(std::string digest,std::int64_t seconds) {
+    load_save_times();
+    save_times_[std::move(digest)]=seconds;save_times_dirty_=true;
+}
+std::array<std::int64_t,5> SaveStore::slot_save_times(const Memory::CartridgeRam& image) {
+    namespace dungeon=game::dungeon;
+    std::array<std::int64_t,5> result{};
+    load_save_times();
+    for(unsigned slot=1;slot<=dungeon::save_slots;++slot) {
+        if(!image[dungeon::slot_used_flag(slot)])continue;
+        const auto found=save_times_.find(sha256(std::span(image).subspan(dungeon::slot_offset(slot),dungeon::game_block_bytes)));
+        if(found!=save_times_.end())result[slot-1]=found->second;
+    }
+    return result;
+}
+std::optional<std::string> SaveStore::flush_save_times(const Memory::CartridgeRam& image) {
+    try {
+        load_save_times();
+        // As for the automap: keep the records of the slots on disk and of
+        // the image about to be written.
+        auto keep=used_slot_digests(image);
+        try { keep.merge(used_slot_digests(load())); } catch(const std::exception&) {}
+        auto next=save_times_;prune_save_times(next,keep);
+        automap_writer_(save_times_path(),write_save_times(next));
+        save_times_=std::move(next);save_times_dirty_=save_times_reported_=false;
+        return {};
+    } catch(const std::exception& e) {
+        // Kept dirty: tried again at the next save, power cycle or exit.
+        if(save_times_reported_)return {};
+        save_times_reported_=true;
+        return "Save times write failed; retrying at the next save: "+save_times_path().string()+": "+e.what();
+    }
+}
 std::optional<std::string> SaveStore::flush_automap(const Memory::CartridgeRam& image) {
     try {
         load_automap();
@@ -328,6 +376,8 @@ std::optional<std::string> SaveStore::flush(Memory& memory,bool retry_now) {
         else --automap_wait_;
     }
     if (!raw) return map_error;
+    if (save_times_dirty_) if (auto error=flush_save_times(memory.cartridge_ram()))
+        map_error=map_error ? *map_error+"\n"+*error : *error;
     retry_=true;
     try {
         ensure_lock();

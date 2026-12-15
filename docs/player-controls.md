@@ -102,7 +102,7 @@ Recording mode disables Options. The scene and music continue behind the window.
 | Category | Options |
 | --- | --- |
 | **Language and translations** | [Cartridge languages and SMS Power! scripts](#language) |
-| **Picture and sound** | [Widescreen](#options-widescreen), [Picture filter](#crt-tv) and [Music and effects](#sound) |
+| **Picture and sound** | [Widescreen](#options-widescreen), [Picture filter](#crt-tv), [Colors](#colors) and [Music and effects](#sound) |
 | **Gameplay** | Random encounters (0, 25, 50, 100, 200%), experience and meseta (100, 200, 400%), [Automap](#automap) and [Game windows](#enhanced-interface) |
 | **Controls** | Key and button [remapping](#opening-the-controls-screen) |
 
@@ -123,6 +123,28 @@ too fine to resolve.
 
 The choice is stored in `crt.txt` beside `controls.txt` and applies to both
 cartridges and all save slots. Recordings use the unfiltered cartridge picture.
+
+## Colors
+
+**Options → Picture and sound → Colors** changes how the Master System's 64
+colours look on screen:
+
+- **Original:** the cartridge's levels (0, 85, 170 and 255 per channel), as
+  before.
+- **Soft:** less harsh primaries (about 28% less colour), black lifted and
+  white lowered a little with a faint warm tint, greens and blues a little
+  warmer. Closer to a TV picture than to a sharp monitor.
+- **Vivid:** darker shadows and mid-tones and slightly stronger colour, white
+  unchanged; greens and blues a little cooler.
+
+Each choice is a fixed table of 64 colours written for PSModern and applied
+to every picture the same way. It contains no game data. The art still comes
+from your cartridge, and the game, its video memory and your saves never see
+the change. The tables live in `src/app/color_palette.cpp`, derived in the
+OKLab colour space from the cartridge levels. The choice is stored in
+`palette.txt` beside `crt.txt`, is shared by the launcher, both cartridges
+and all save slots, and works with the CRT filter and every widescreen
+setting. Recordings use the original colours.
 
 ## Enhanced interface
 
@@ -461,6 +483,8 @@ across both languages:
   System emulators;
 - a small companion file storing your options;
 - a companion file storing the dungeon maps for your saved games;
+- `phantasy-star.sav.times`, the date and time of each save made with
+  PSModern (see below);
 - a `.bak` backup of the previous save made before the first write of each
   session.
 
@@ -474,6 +498,19 @@ Copying only the raw `.sav` to another emulator carries your progress without
 the options; a raw save without its companion file runs with original rules.
 Returning rates to `100%` keeps all experience and meseta already earned. Only
 one running copy of PSModern can use a save at a time.
+
+### Save times
+
+With **Game windows → Enhanced**, the slot window (Save in the field menu and
+Continue on the title screen) shows when each slot was saved, for example
+`Dec 13 21:05`, with the most recent save in green. A save from an earlier year
+shows the year instead of the time. The times are recorded by PSModern as you
+save and kept in `phantasy-star.sav.times`, keyed by a digest of each slot's
+contents, the way the automap is. A slot whose contents were saved by another
+build, device or emulator (or before this feature) shows no time until you
+save it again, never a wrong one. The `.sav` stays exactly the cartridge
+format. The Original windows show the cartridge's own slot window, which has
+no room for times.
 
 ## Command line
 

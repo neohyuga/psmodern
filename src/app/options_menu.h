@@ -6,6 +6,7 @@
 #include "app/sound_preference.h"
 #include "app/widescreen_mode.h"
 #include "app/interface_mode.h"
+#include "app/color_palette.h"
 #include <array>
 #include <optional>
 #include <string>
@@ -85,6 +86,7 @@ struct OptionsValues {
     InterfaceMode interface_mode=InterfaceMode::original;
     bool crt=false;
     SoundPreference sound=SoundPreference::psg;
+    ColorPalette palette=ColorPalette::original;
 };
 
 class OptionsMenu {
@@ -101,9 +103,11 @@ public:
     bool shared_changed() const;
     bool sound_changed() const { return draft_.sound!=saved_.sound; }
     bool crt_changed() const { return draft_.crt!=saved_.crt; }
+    bool palette_changed() const { return draft_.palette!=saved_.palette; }
     void shared_saved();
     void sound_saved() { saved_.sound=draft_.sound; applied_=true; }
     void crt_saved() { saved_.crt=draft_.crt; applied_=true; }
+    void palette_saved() { saved_.palette=draft_.palette; applied_=true; }
     void saved(bool pending);
     void failed();
     MenuAction update(const MenuInput& input,double now);

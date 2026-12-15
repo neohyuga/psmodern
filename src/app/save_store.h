@@ -4,6 +4,8 @@
 #include "rom/rom.h"
 #include "app/settings.h"
 #include "app/automap_store.h"
+#include "app/save_times.h"
+#include <array>
 #include <filesystem>
 #include <functional>
 #include <optional>
@@ -91,6 +93,16 @@ public:
     // the cartridge image, with its own retry flag.
     void stage_automap(std::string digest,const game::Exploration& exploration);
     bool automap_pending() const { return automap_dirty_; }
+    // Save times (<save>.times, see save_times.h). Only a tracking driver
+    // calls these, as for the automap. A missing or unusable file means no
+    // times; an unusable one is replaced at the next save.
+    std::filesystem::path save_times_path() const { auto p=path_;p+=".times";return p; }
+    // Records the time of a save (at 00:1D2D) of the game block with this
+    // digest; written at the next flush, before the cartridge image.
+    void stage_save_time(std::string digest,std::int64_t seconds);
+    // Each slot's save time (slots 1-5 at 0-4), 0 where unknown or unused.
+    std::array<std::int64_t,5> slot_save_times(const Memory::CartridgeRam& image);
+    bool save_times_pending() const { return save_times_dirty_; }
     std::uint64_t automap_writes() const { return automap_writes_; }
     // Failure retains the dirty state and a pending retry, even across power cycle.
     // An unchanged, clean image never creates a file, including at shutdown.
@@ -113,6 +125,8 @@ private:
     void publish_settings(SettingsImage next);
     void stage(const Memory::CartridgeRam& image,const game::Options& preferences);
     std::optional<std::string> flush_automap(const Memory::CartridgeRam& image);
+    void load_save_times();
+    std::optional<std::string> flush_save_times(const Memory::CartridgeRam& image);
     mutable std::unique_ptr<SaveLock> lock_;
     std::filesystem::path path_;
     Writer writer_;
@@ -128,6 +142,8 @@ private:
     std::optional<std::string> automap_warning_;
     bool automap_loaded_=false,automap_blocked_=false,automap_dirty_=false,automap_reported_=false,automap_backup_done_=false;
     std::uint64_t automap_writes_=0;
+    SaveTimes save_times_;
+    bool save_times_loaded_=false,save_times_dirty_=false,save_times_reported_=false;
     unsigned automap_wait_=0,automap_backoff_=0;   // flushes to skip before the next retry; the last backoff
     std::optional<SettingsRecord> session_backup_;
     std::optional<std::string> settings_warning_;

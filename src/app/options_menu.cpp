@@ -132,9 +132,9 @@ namespace {
 using retro::text;
 using namespace settings_style;
 
-enum class Setting { encounters,rewards,map,widescreen,windows,sound,crt,save };
+enum class Setting { encounters,rewards,map,widescreen,windows,sound,crt,palette,save };
 constexpr std::array gameplay{Setting::encounters,Setting::rewards,Setting::map,Setting::windows,Setting::save};
-constexpr std::array picture_sound{Setting::widescreen,Setting::crt,Setting::sound,Setting::save};
+constexpr std::array picture_sound{Setting::widescreen,Setting::crt,Setting::palette,Setting::sound,Setting::save};
 std::span<const Setting> rows(OptionsPage page) {
     if(page==OptionsPage::gameplay)return gameplay;
     return picture_sound;
@@ -161,6 +161,7 @@ std::string_view label(Setting row,Language language) {
     case Setting::windows:return localized(language,"Game windows","Janelas do jogo");
     case Setting::sound:return localized(language,"Music and effects","Trilha e efeitos");
     case Setting::crt:return localized(language,"Picture filter","Filtro de imagem");
+    case Setting::palette:return localized(language,"Colors","Cores");
     case Setting::save:return localized(language,"Save and go back","Salvar e voltar");
     }
     return {};
@@ -179,6 +180,7 @@ std::string_view help(Setting row,Language language,bool script,SoundAvailabilit
         if(sound==SoundAvailability::no_rom)return localized(language,"FM needs the Japanese ROM.\nAdd it from the start screen.","FM precisa da ROM japonesa.\nAdicione a ROM na tela inicial.");
         return localized(language,"PSG is the US and Brazilian audio.\nFM uses the Japanese sound source.","PSG é o som dos EUA e do Brasil.\nFM usa o áudio da versão japonesa.");
     case Setting::crt:return localized(language,"CRT TV adds a phosphor pattern and\na soft glow.","TV de tubo aplica uma grade de\nfósforo e um brilho suave.");
+    case Setting::palette:return localized(language,"Soft tames the harsh primaries.\nVivid deepens shadows and color.","Suaves amenizam as cores puras.\nVivas aprofundam sombras e cores.");
     case Setting::save:return localized(language,"Confirm to save these settings.","Confirme para salvar estes ajustes.");
     }
     return {};
@@ -202,6 +204,13 @@ std::string value(Setting row,const OptionsValues& draft,Language language,bool 
     case Setting::sound:
         return effective_sound_preference(draft.sound,sound==SoundAvailability::available)==SoundPreference::fm ? "FM" : "PSG";
     case Setting::crt:return draft.crt ? std::string(localized(language,"CRT TV","TV de tubo")) : std::string(on_off(false));
+    case Setting::palette:
+        switch(draft.palette) {
+        case ColorPalette::original:return "Original";
+        case ColorPalette::soft:return std::string(localized(language,"Soft","Suaves"));
+        case ColorPalette::vivid:return std::string(localized(language,"Vivid","Vivas"));
+        }
+        break;
     case Setting::save:break;
     }
     return {};
@@ -327,6 +336,7 @@ MenuAction OptionsMenu::update(const MenuInput& input,double now) {
             draft_.sound=draft_.sound==SoundPreference::fm ? SoundPreference::psg : SoundPreference::fm;
         break;
     case Setting::crt:draft_.crt=!draft_.crt;break;
+    case Setting::palette:draft_.palette=static_cast<ColorPalette>(cycle(unsigned(draft_.palette),color_palette_count,next));break;
     case Setting::save:break;
     }
     failed_=false;
@@ -360,7 +370,7 @@ void OptionsMenu::render(std::span<std::uint32_t> pixels,Language language) cons
         if(failed_)paragraph(pixels,158,partial_ ?
             localized(language,"Some changes saved. Retry the rest.","Parte foi salva. Tente salvar o restante.") :
             localized(language,"Save failed. Please retry.","Falha ao salvar. Tente novamente."),1,gold);
-        else if(shared_changed() || sound_changed() || crt_changed())
+        else if(shared_changed() || sound_changed() || crt_changed() || palette_changed())
             paragraph(pixels,158,localized(language,"Unsaved changes.","Alterações não salvas."),1,gold);
         else if(pending_)paragraph(pixels,158,localized(language,"Rates saved. Waiting for the game.","Taxas salvas. Aguardando o jogo."),1,gold);
     }

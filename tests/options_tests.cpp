@@ -454,13 +454,19 @@ void sound_row() {
  MenuRig rig;
  rig.audiovisual();
  rig.menu.sound_available(SoundAvailability::available);
- rig.tap({.right=true});rig.tap({.down=true});rig.tap({.right=true});rig.tap({.down=true});rig.tap({.right=true});
- check(rig.menu.draft().widescreen==WidescreenMode::on && rig.menu.crt_changed() && rig.menu.sound_changed(),
-       "picture, filter, and FM are staged");
+ rig.tap({.right=true});rig.tap({.down=true});rig.tap({.right=true});rig.tap({.down=true});
+ // Colors: Original, Soft, Vivid and around again, both ways.
+ rig.tap({.right=true});check(rig.menu.draft().palette==ColorPalette::soft,"colors step to Soft");
+ rig.tap({.right=true});check(rig.menu.draft().palette==ColorPalette::vivid,"colors step to Vivid");
+ rig.tap({.right=true});check(rig.menu.draft().palette==ColorPalette::original && !rig.menu.palette_changed(),"colors wrap to Original");
+ rig.tap({.left=true});check(rig.menu.draft().palette==ColorPalette::vivid,"colors step back to Vivid");
+ rig.tap({.down=true});rig.tap({.right=true});
+ check(rig.menu.draft().widescreen==WidescreenMode::on && rig.menu.crt_changed() && rig.menu.palette_changed() && rig.menu.sound_changed(),
+       "picture, filter, colors and FM are staged");
  rig.tap({.down=true});
  check(rig.tap({.accept=true})==MenuAction::apply,"the picture page has an explicit Save");
- rig.menu.shared_saved();rig.menu.crt_saved();rig.menu.failed();
- check(!rig.menu.shared_changed() && !rig.menu.crt_changed() && rig.menu.sound_changed(),"retry retains already published settings");
+ rig.menu.shared_saved();rig.menu.crt_saved();rig.menu.palette_saved();rig.menu.failed();
+ check(!rig.menu.shared_changed() && !rig.menu.crt_changed() && !rig.menu.palette_changed() && rig.menu.sound_changed(),"retry retains already published settings");
  rig.tap({.accept=true});rig.menu.sound_saved();rig.menu.saved(false);
  rig.menu.update({},rig.now++);rig.tap({.accept=true});rig.tap({.up=true});rig.tap({.up=true});
  rig.menu.sound_available(SoundAvailability::failed);rig.tap({.right=true});

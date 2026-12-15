@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "app/host.h"
+#include "app/color_palette.h"
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
@@ -30,10 +31,10 @@ WindowRect fill_viewport(WindowRect area,int columns) {
 }
 void centre_pixels(std::span<std::uint32_t> centre,const Vdp::Picture& picture,const WidePicture* wide) {
     if (centre.size()!=std::size_t(picture_width*picture_height)) throw std::invalid_argument("Expected a 256 by 192 centre.");
-    if (!wide) { std::transform(picture.begin(),picture.end(),centre.begin(),rgb); return; }
+    if (!wide) { std::transform(picture.begin(),picture.end(),centre.begin(),display_rgb); return; }
     for (int y=0;y<picture_height;++y) {
         const auto* row=wide->data()+y*wide_width+wide_centre_x;
-        std::transform(row,row+picture_width,centre.begin()+y*picture_width,rgb);
+        std::transform(row,row+picture_width,centre.begin()+y*picture_width,display_rgb);
     }
 }
 void band_pixels(std::span<std::uint32_t> canvas,const WidePicture* wide) {
@@ -42,7 +43,7 @@ void band_pixels(std::span<std::uint32_t> canvas,const WidePicture* wide) {
     for (int y=0;y<wide_height;++y) for (int x:{0,right}) {
         const int width=x ? wide_width-right : wide_centre_x;
         auto* out=canvas.data()+y*wide_width+x;
-        if (wide) std::transform(wide->data()+y*wide_width+x,wide->data()+y*wide_width+x+width,out,rgb);
+        if (wide) std::transform(wide->data()+y*wide_width+x,wide->data()+y*wide_width+x+width,out,display_rgb);
         else std::fill(out,out+width,0xff000000u);
     }
 }

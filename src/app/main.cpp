@@ -7,6 +7,7 @@
 #include "app/language_screen.h"
 #include "app/sound_preference.h"
 #include "app/crt_preference.h"
+#include "app/color_palette.h"
 #include "app/frame_driver.h"
 #include "app/shared_save.h"
 #include "app/start_loop.h"
@@ -136,8 +137,12 @@ int play(const SessionRoms& session,Display* launcher_display,const std::optiona
         Display own_display;
         if(!launcher_display) own_display=open_display(title);
         auto& display=launcher_display ? *launcher_display : own_display;
-        if (recorder) set_crt(display,false);
-        else if (!launcher_display) set_crt(display,load_crt_preference(production_save_folder()));
+        // Recording keeps the cartridge's own colours, as it keeps CRT off.
+        if (recorder) { set_crt(display,false); set_color_palette(ColorPalette::original); }
+        else if (!launcher_display) {
+            set_crt(display,load_crt_preference(production_save_folder()));
+            set_color_palette(load_palette_preference(production_save_folder()));
+        }
         auto* window=display.window.get();
         SDL_SetWindowTitle(window,title.c_str());
         // Milestone 10: the session's canvas, 344 wide with the widescreen
@@ -395,6 +400,11 @@ int play(const SessionRoms& session,Display* launcher_display,const std::optiona
                                 set_crt(display,draft.crt);
                                 menu.crt_saved();
                             }
+                            if(menu.palette_changed()) {
+                                save_palette_preference(production_save_folder(),draft.palette);
+                                set_color_palette(draft.palette);
+                                menu.palette_saved();
+                            }
                             if(menu.sound_changed()) {
                                 save_sound_preference(production_save_folder(),draft.sound);
                                 sound_preference=draft.sound;
@@ -448,7 +458,7 @@ int play(const SessionRoms& session,Display* launcher_display,const std::optiona
                     if(driver.menu_purpose()==HostMenu::map) map_screen.open();
                     else {
                         menu.open({driver.chosen_options(),driver.automap_option(),driver.widescreen_option(),
-                            driver.interface_preference(),display.crt_enabled,sound_preference},driver.options_pending(),preference);
+                            driver.interface_preference(),display.crt_enabled,sound_preference,color_palette()},driver.options_pending(),preference);
                     }
                     release.consume();
                 }

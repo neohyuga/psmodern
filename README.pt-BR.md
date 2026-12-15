@@ -67,6 +67,11 @@ jogo (`Escape` ou botão `Y` no controle durante a exploração):
   textura dos fósforos e o brilho de uma TV de tubo.
   A mesma opção funciona com as interfaces Original e Nova e em todos os
   modos de tela larga.
+- **Cores:** **Imagem e som → Cores** oferece `Suaves` (cores puras menos
+  agressivas) e `Vivas` (sombras mais fundas, cores mais fortes) além das
+  cores `Original` do cartucho. Nenhuma arte do jogo é alterada ou guardada.
+- **Data dos saves:** com as janelas Aprimoradas, a janela de slots mostra
+  quando cada slot foi salvo e destaca o mais recente.
 - **Aceleração (`1x` / `2x` / `4x`):** aperte `Tab` (ou `RB`) para acelerar o
   jogo mantendo a música e os efeitos sonoros no andamento e tom normais.
 - **Nova interface (experimental, ainda não testada):** modo opcional

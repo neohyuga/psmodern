@@ -62,6 +62,11 @@ controller `Y` while exploring):
 - Choose **CRT TV** under **Picture and sound → Picture filter** to give the
   picture the phosphor grille and light spread of a colour TV tube. One
   switch works with Original, Enhanced and all widescreen settings.
+- **Colors:** **Picture and sound → Colors** offers `Soft` (gentler, less
+  harsh primaries) and `Vivid` (deeper shadows, stronger colour) beside the
+  cartridge's `Original` colours. No game art is changed or stored.
+- **Save times:** with Enhanced windows, the slot window shows when each slot
+  was saved and marks the most recent one.
 - **Fast-forward (`1x` / `2x` / `4x`):** press `Tab` (or `RB`) to speed up
   gameplay while keeping music and sound effects at normal tempo and pitch.
 - **Enhanced interface (experimental, untested):** optional UI mode
