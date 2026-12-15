@@ -1043,11 +1043,14 @@ void flags() {
     }
     check(original.options==game::Options{} && !original.record_path && original.rom=="game.sms","no flags means original");
     for (const auto* value:{"0","25","50","100","200"}) check(parse({"--encounter-rate",value}).options.encounter_percent==std::stoul(value),"encounter values");
-    for (const auto* value:{"100","200","400"}) check(parse({"--experience-rate",value}).options.experience_percent==std::stoul(value),"experience values");
+    for (const auto* value:{"100","150","200","300","400"}) check(parse({"--experience-rate",value}).options.experience_percent==std::stoul(value),"experience values");
+    for (const auto* value:{"100","200","400","800"}) check(parse({"--meseta-rate",value}).options.meseta_percent==std::stoul(value),"meseta values");
+    check(parse({"--experience-rate","400"}).options.meseta_percent==game::meseta_follows_experience,"meseta follows experience without its flag");
+    check(game::meseta_rate(parse({"--experience-rate","200","--meseta-rate","800"}).options)==800,"meseta flag sets meseta apart");
     const auto both=parse({"--experience-rate","400","--encounter-rate","50"});
     check(both.options==game::Options{50,400},"both flags, any order");
     check(parse({"--encounter-rate","050"}).options.encounter_percent==50,"leading zeros are plain digits");
-    for (const auto* flag:{"--encounter-rate","--experience-rate"}) {
+    for (const auto* flag:{"--encounter-rate","--experience-rate","--meseta-rate"}) {
         rejects({flag},"needs a value");
         for (const auto* bad:{"","-5","+5","5%","1.5"," 50","50 ","abc","0x10","--record"}) rejects({flag,bad},"whole number of percent");
         rejects({flag,"99999999999999999999999"},"percent, got");
@@ -1057,7 +1060,8 @@ void flags() {
     }
     // Values that used to be accepted (ranges) are refused, with the allowed values in the message.
     for (const auto* old:{"1","24","26","99","101","150","400","401"}) rejects({"--encounter-rate",old},"must be one of 0, 25, 50, 100 or 200 percent");
-    for (const auto* old:{"0","25","50","99","101","300","1000","1001"}) rejects({"--experience-rate",old},"must be one of 100, 200 or 400 percent");
+    for (const auto* old:{"0","25","50","99","101","250","1000","1001"}) rejects({"--experience-rate",old},"must be one of 100, 150, 200, 300 or 400 percent");
+    for (const auto* old:{"0","50","150","300","1000","1600"}) rejects({"--meseta-rate",old},"must be one of 100, 200, 400 or 800 percent");
     rejects({"--bug-fixes","on"},"Usage:");
     rejects({"--bogus"},"Usage:");
     // Milestone 14: --no-routines (the game on the Z80 core) is gone; it is an
@@ -1075,6 +1079,8 @@ void flags() {
         check(same.options==game::Options{} && same.record_path==std::filesystem::path("out.psrec"),"explicit 100 with refused combinations");
     }
     check(parse({"--encounter-rate","100","--experience-rate","100"}).options==original.options,"explicit 100 equals no flags");
+    rejects({"--record","out.psrec","--meseta-rate","800"},"cannot be combined with --record");
+    check(game::original_mode(parse({"--record","out.psrec","--meseta-rate","100"}).options),"explicit meseta 100 is original mode");
     // Options reach registration: the driver passes them on, so a value outside its range is refused there.
     Temporary folder;
     refuses([&] { FrameDriver(program(),SaveStore(folder.path,RomVersion::us_rev_a),game::Options{100,0}); },"driver validates options");

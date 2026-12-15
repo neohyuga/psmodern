@@ -72,6 +72,10 @@ public:
     void clear_dialogue();
     void reset();
     void trader_refusal() { trader_refusal_=true; }
+    // Message pauses: a message that ends with the fixed pause (00:2D47)
+    // ends instead with the cartridge's 30-frame wait that a button ends
+    // (00:2D33), as interruptible endings already do.
+    void set_quick_pauses(bool on) { quick_pauses_=on; }
     unsigned events(TextEvent event) const {return events_[unsigned(event)];}
 private:
     void begin(Machine& machine,TextKey key,const WindowState& windows);
@@ -112,5 +116,6 @@ private:
     std::uint8_t pressed_mask_=0x20;
     std::optional<Wait> wait_;
     bool shorten_alternate_delay_=false;
+    bool quick_pauses_=false;
 };
 }

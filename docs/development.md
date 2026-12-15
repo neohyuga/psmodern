@@ -312,6 +312,14 @@ the mode sits beside the routine options, stays out of `register_routines`
 and takes effect on Apply. Details of the option itself are under
 [widescreen](#widescreen) below.
 
+**Settings formats 7 and 8 (meseta rate, message pauses).** Format 7 adds a
+last field to a format 6 record: the meseta rate (100, 200, 400 or 800, or 0
+for "the experience rate"). Format 8 adds one more, the message pauses switch
+(`0` original, `1` quick). Earlier formats read as 0, which is what they
+meant. Format 8 is written only while a record has quick pauses on and format
+7 only while one sets meseta apart, so files that use neither stay readable
+by earlier releases.
+
 **Settings format 4 (milestone 15 play-test).** The unpublished milestone 15
 play-test wrote format 4 with one extra switch at the end of each record. The
 reader validates and ignores that switch, keeps the other settings in all three
@@ -1712,7 +1720,8 @@ one parser (`src/game/option_flags.h`) and take their allowed values from
 | Flag | Allowed values | Effect |
 | --- | --- | --- |
 | `--encounter-rate <percent>` | 0, 25, 50, 100 or 200; default 100 | Scales the random-encounter threshold on the map and in dungeons: threshold times the rate divided by 100, rounded down, at most 255. 0 turns random encounters off but still consumes the draw. Fixed and story fights are untouched |
-| `--experience-rate <percent>` | 100, 200 or 400; default 100 | Scales the experience reward once, rounded down, at most 65,535 and never zero when the original reward is not; the message and every character's gain use that value |
+| `--experience-rate <percent>` | 100, 150, 200, 300 or 400; default 100 | Scales the experience reward once, rounded down, at most 65,535 and never zero when the original reward is not; the message and every character's gain use that value |
+| `--meseta-rate <percent>` | 100, 200, 400 or 800; default: the experience rate | Scales the battle meseta reward stored at setup, rounded down, at most 65,535. Without the flag meseta follows `--experience-rate`, as before the two were separated |
 
 A value must be a whole number of digits with no sign or space; a value
 that is not on the list, a missing value or a flag given twice is an error with

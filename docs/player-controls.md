@@ -4,6 +4,17 @@ Controls, in-game options, automap, widescreen, fast-forward, saves, and
 command-line flags. The tables below show the defaults; with no `controls.txt`
 file the game plays with exactly these.
 
+### Message pauses
+
+Battle messages (an attack missed, a dodge) and the save confirmation end with
+a fixed pause of 208 frames, about three and a half seconds, that no button
+shortens. **Gameplay → Message pauses → Quick** makes that pause half a
+second, and a press of either game button ends it at once: the cartridge's own
+interruptible wait (`00:2D33`). Only the pause that ends these messages
+changes (with Original windows, the cartridge's text pause at `00:33D1`; with
+Enhanced windows, PSModern's printer); story scenes and every other wait keep
+their timing. Original is the default.
+
 ## Default controls
 
 | Action | On the console | Keyboard | Game controller |
@@ -103,7 +114,7 @@ Recording mode disables Options. The scene and music continue behind the window.
 | --- | --- |
 | **Language and translations** | [Cartridge languages and SMS Power! scripts](#language) |
 | **Picture and sound** | [Widescreen](#options-widescreen), [Picture filter](#crt-tv) and [Music and effects](#sound) |
-| **Gameplay** | Random encounters (0, 25, 50, 100, 200%), experience and meseta (100, 200, 400%), [Automap](#automap) and [Game windows](#enhanced-interface) |
+| **Gameplay** | Random encounters (0, 25, 50, 100, 200%), experience (100, 150, 200, 300, 400%), meseta (Same as experience, or 100, 200, 400, 800%), [Message pauses](#message-pauses), [Automap](#automap) and [Game windows](#enhanced-interface) |
 | **Controls** | Key and button [remapping](#opening-the-controls-screen) |
 
 `100%` is the cartridge rate. `0%` turns off random encounters. Story and fixed
@@ -485,7 +496,9 @@ psmodern.exe --version
 ```
 
 - `--encounter-rate` accepts `0`, `25`, `50`, `100`, or `200`.
-- `--experience-rate` accepts `100`, `200`, or `400`.
+- `--experience-rate` accepts `100`, `150`, `200`, `300`, or `400`.
+- `--meseta-rate` accepts `100`, `200`, `400`, or `800`. Without it, meseta
+  follows the experience rate.
 
 On macOS the program is `PSModern.app/Contents/MacOS/PSModern` and takes the
 same arguments. Started from Finder, its diagnostics go to

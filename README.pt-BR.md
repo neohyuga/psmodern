@@ -49,7 +49,8 @@ cartucho original. Você ativa só o que quiser pelo menu **Opções** dentro do
 jogo (`Escape` ou botão `Y` no controle durante a exploração):
 
 - **Encontros e recompensas ajustáveis:** controle a frequência de batalhas
-  aleatórias (`0%` a `200%`) e o ganho de EXP / Meseta (`100%` a `400%`). Usar
+  aleatórias (`0%` a `200%`), o ganho de EXP (`100%` a `400%`) e, se quiser,
+  o de Meseta à parte (`100%` a `800%`). Usar
   **25% de encontros** e **400% de EXP / Meseta** deixa o ritmo parecido com o
   modo fácil do relançamento SEGA AGES no Nintendo Switch. Lutas fixas e da
   história não mudam.

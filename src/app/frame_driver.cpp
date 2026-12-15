@@ -117,6 +117,7 @@ void FrameDriver::activate(const game::Options& options) {
     if(game::register_routines(next,sha1(*rom_),options)) require_observed_entries(next);
     else guard_observed_instructions(next);
     routines_=std::move(next);effective_=options;
+    retro_text_.set_quick_pauses(options.quick_pauses);
 }
 namespace {
 bool same_catalogue(const RoutineRegistry& a,const RoutineRegistry& b) {
@@ -175,6 +176,7 @@ void FrameDriver::install_language(LanguageTarget target) {
     const auto* source=japanese_ ? &japanese_data_->source :
         script_ ? translation_sources_[i][std::size_t(*script_)].get() : nullptr;
     retro_text_=retro::RetroTextSession(source);
+    retro_text_.set_quick_pauses(effective_.quick_pauses);
     reset_retro();
     effective_interface_=resolve_interface(store_.interface_preference(),script_,original_only_,japanese_);
     set_clean_background(effective_interface_==InterfaceMode::enhanced);
