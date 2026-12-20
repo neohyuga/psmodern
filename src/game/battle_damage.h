@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include "game/options.h"
 #include "machine/routines.h"
 #include <array>
 namespace psmodern::game {
 void register_battle_damage(RoutineRegistry &);
+void register_battle_damage_with(RoutineRegistry &, const Options &);
 namespace battle_damage {
 struct Segment {
     RoutineEntry entry, unit;

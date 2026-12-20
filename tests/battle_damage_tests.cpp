@@ -212,6 +212,62 @@ unsigned incoming_damage(probe::Harness &harness) {
     }
     return count;
 }
+// The cheats (unlimited HP, unlimited MP): the same cycles as the original,
+// HP and MP left as they were, and a survivor's flags for the caller.
+unsigned unlimited_cheats(const probe::Rom &rom) {
+    unsigned count = 0;
+    probe::Harness plain(rom), cheat(rom, game::Options{.unlimited_hp = true, .unlimited_mp = true});
+    cheat.verified = false;
+    for (unsigned hp = 1; hp < 256; hp += 3)
+        for (unsigned amount = 0; amount < 256; amount += 5) {
+            for (const RoutineEntry entry : {RoutineEntry{0, 0x15C2}, RoutineEntry{1, 0x7A0F}}) {
+                const bool ground = entry.bank == 1;
+                auto make = [&](probe::Harness &h) {
+                    auto m = h.prepare(entry, {});
+                    m.cpu().ix_iy[0].uint16_value = 0xC400;
+                    m.cpu().af.uint8_values.at_1 = amount;
+                    m.cpu().af.uint8_values.at_0 = 0;
+                    m.cpu().hl.uint16_value = 0xC400;
+                    m.cpu().bc.uint8_values.at_0 = amount;
+                    m.cpu().bc.uint8_values.at_1 = 0;
+                    m.memory().write(0xC400, 0xC1);
+                    m.memory().write(0xC401, hp);
+                    m.memory().write(0xC40D, 7);
+                    return m;
+                };
+                auto original = make(plain);
+                if (ground) plain.verified = false;
+                const auto expected = plain.run_cpp(original, entry);
+                plain.verified = true;
+                auto cheated = make(cheat);
+                const auto result = cheat.run_cpp(cheated, entry);
+                // A hit that would have killed takes the original's longer path; a survivable one costs the same.
+                if (original.peek(0xC401)) probe::check(result.cycles == expected.cycles, "cheat HP keeps the cycles");
+                probe::check(cheated.peek(0xC401) == hp && cheated.peek(0xC400) == 0xC1 && cheated.peek(0xC40D) == 7,
+                             "unlimited HP leaves the member as it was");
+                ++count;
+            }
+        }
+    for (unsigned spell = 0; spell < 19; ++spell)
+        for (unsigned mp = 0; mp < 256; mp += 3) {
+            auto make = [&](probe::Harness &h) {
+                auto m = h.prepare({0, 0x1B87}, {});
+                m.memory().write(0xC267, 1);
+                m.cpu().af.uint8_values.at_1 = spell;
+                m.memory().write(0xC402 + 16, mp);
+                return m;
+            };
+            auto original = make(plain);
+            const auto expected = plain.run_cpp(original, {0, 0x1B87});
+            auto cheated = make(cheat);
+            const auto result = cheat.run_cpp(cheated, {0, 0x1B87});
+            probe::check(result.cycles == expected.cycles, "cheat MP keeps the cycles");
+            probe::check(cheated.cpu().af.uint8_values.at_1 == mp && !(cheated.cpu().af.uint8_values.at_0 & 1),
+                         "unlimited MP: no cost, never short");
+            ++count;
+        }
+    return count;
+}
 } // namespace
 int main(int argc, char **argv) {
     // The original runs of this test (no registry) step the oracle's core.
@@ -236,6 +292,7 @@ int main(int argc, char **argv) {
         count += complete_variances(harness);
         count += incoming_damage(harness);
         std::cout << "Damage probes and complete variances: " << count << "\n";
+        std::cout << "Cheat probes: " << unlimited_cheats(*rom) << "\n";
         return 0;
     } catch (const std::exception &error) {
         std::cerr << error.what() << "\n";

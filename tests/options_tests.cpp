@@ -67,6 +67,13 @@ void codec(){
   SettingsImage quick{{a,{100,100,0,true},false},std::nullopt,std::nullopt};
   check(write_settings(quick)=="psmodern-options 8\ncommitted "+a+" 100 100 0 0 0 0 1\npending -\nbackup -\n" &&
         parse_settings(write_settings(quick))==quick,"quick pauses use format 8");
+  // The cheats need format 9, and round trip.
+  game::Options cheats; cheats.unlimited_hp=true; cheats.experience_percent=1200;
+  SettingsImage cheated{{a,cheats,false},std::nullopt,std::nullopt};
+  check(write_settings(cheated)=="psmodern-options 9\ncommitted "+a+" 100 1200 0 0 0 0 0 1 0\npending -\nbackup -\n" &&
+        parse_settings(write_settings(cheated))==cheated,"cheats use format 9");
+  refuses([&]{parse_settings("psmodern-options 9\ncommitted "+a+" 100 100 0 0 0 0 0 1\npending -\nbackup -\n");});
+  refuses([&]{parse_settings("psmodern-options 9\ncommitted "+a+" 100 100 0 0 0 0 0 2 0\npending -\nbackup -\n");});
  }
  // Format 2 is written while no record has widescreen on; the automap switch sits beside the options.
  check(text.rfind("psmodern-options 2\n",0)==0,"settings are written as format 2");
@@ -451,9 +458,9 @@ void navigation() {
  check(rig.menu.page()==OptionsPage::home && rig.menu.selected()==3,"return keeps category focus");
  rig.tap({.up=true});rig.tap({.accept=true});
  check(rig.menu.page()==OptionsPage::gameplay,"category opens Gameplay");
- // Encounters 200; Experience 150 then 200; Meseta stays Same; pauses stay Original; automap; windows.
+ // Encounters 200; Experience 150 then 200; Meseta stays Same; pauses stay Original; unlimited HP and MP stay Off; automap; windows.
  rig.tap({.right=true});rig.tap({.down=true});rig.tap({.right=true});rig.tap({.right=true});
- rig.tap({.down=true});rig.tap({.down=true});rig.tap({.down=true});rig.tap({.right=true});
+ rig.tap({.down=true});rig.tap({.down=true});rig.tap({.down=true});rig.tap({.down=true});rig.tap({.down=true});rig.tap({.right=true});
  rig.tap({.down=true});rig.tap({.right=true});
  check(rig.menu.draft().rates==game::Options{200,200} && rig.menu.draft().automap &&
        rig.menu.draft().interface_mode==InterfaceMode::enhanced,"all gameplay changes are staged");

@@ -1124,7 +1124,7 @@ void flags() {
     }
     // Values that used to be accepted (ranges) are refused, with the allowed values in the message.
     for (const auto* old:{"1","24","26","99","101","150","400","401"}) rejects({"--encounter-rate",old},"must be one of 0, 25, 50, 100 or 200 percent");
-    for (const auto* old:{"0","25","50","99","101","250","1000","1001"}) rejects({"--experience-rate",old},"must be one of 100, 150, 200, 300 or 400 percent");
+    for (const auto* old:{"0","25","50","99","101","250","1000","1001"}) rejects({"--experience-rate",old},"must be one of 100, 150, 200, 300, 400, 800 or 1200 percent");
     for (const auto* old:{"0","50","150","300","1000","1600"}) rejects({"--meseta-rate",old},"must be one of 100, 200, 400 or 800 percent");
     rejects({"--bug-fixes","on"},"Usage:");
     rejects({"--bogus"},"Usage:");

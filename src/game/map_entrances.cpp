@@ -477,12 +477,17 @@ template<class Z> Exit after_damage_tile_probe(Z& z) {   // 01:79DC
 // below zero); a character brought to zero also has the high byte cleared; B
 // collects one bit per character, shifted in from the carry (set when the
 // character just fell).
-template<class Z> Exit damage_step(Z& z) {          // 01:7A0F
+// Unlimited HP leaves the points the subtraction would have taken (a survivor's flags).
+template<class Z> Exit damage_step(Z& z,bool unlimited) {          // 01:7A0F
     auto& r=z.r;
     if (!z.relative_if(0x7A0F,z.zero())) {
         z.increment_hl(0x7A11);
         z.load_from_hl(0x7A12,r.a);
         z.subtract_register(0x7A13,r.c);
+        if (unlimited) {
+            r.a=z.bus().read(z.hl());
+            r.f=static_cast<std::uint8_t>((r.f&~(mk::carry_flag|mk::zero_flag))|(r.a ? 0 : mk::zero_flag));
+        }
         if (!z.relative_if(0x7A14,!z.carry())) z.xor_a(0x7A16);
         z.store_register_to_hl(0x7A17,r.a);
         if (!z.relative_if(0x7A18,!z.zero())) {
@@ -509,7 +514,9 @@ std::vector<SegmentExit> scan_exits(std::vector<SegmentExit> before) {
 }
 }
 
-void register_map_entrances(RoutineRegistry& registry) {
+void register_map_entrances(RoutineRegistry& registry) { register_map_entrances_with(registry,Options{}); }
+void register_map_entrances_with(RoutineRegistry& registry,const Options& options) {
+    const bool unlimited_hp=options.unlimited_hp;
     namespace m=map;
     using mk::returned_at; using mk::core_final_at; using mk::conditional_at;
     const auto tile=m::tile_interaction_unit;
@@ -568,7 +575,7 @@ void register_map_entrances(RoutineRegistry& registry) {
     add(registry,m::at1(0x79F8),special,{returned_at(0x79FA),core_final_at(0x7921)},{},
         [](auto& z) -> Exit { return damage_end(z); });
     add(registry,m::at1(0x7A0F),m::ground_damage_unit,{returned_at(0x7A20)},{},
-        [](auto& z) -> Exit { return damage_step(z); });
+        [unlimited_hp](auto& z) -> Exit { return damage_step(z,unlimited_hp); });
 
     // Joining stretches: the fill of the object table starts with its seed
     // store after the copy count is loaded, and the damage step's first

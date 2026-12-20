@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include "game/options.h"
 #include "machine/routines.h"
 #include <array>
 namespace psmodern::game {
 void register_recovery(RoutineRegistry&);
+void register_recovery_with(RoutineRegistry&, const Options&);
 namespace recovery {
 struct Segment { RoutineEntry entry, unit; };
 inline constexpr std::array segments{

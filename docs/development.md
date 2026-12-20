@@ -1720,7 +1720,7 @@ one parser (`src/game/option_flags.h`) and take their allowed values from
 | Flag | Allowed values | Effect |
 | --- | --- | --- |
 | `--encounter-rate <percent>` | 0, 25, 50, 100 or 200; default 100 | Scales the random-encounter threshold on the map and in dungeons: threshold times the rate divided by 100, rounded down, at most 255. 0 turns random encounters off but still consumes the draw. Fixed and story fights are untouched |
-| `--experience-rate <percent>` | 100, 150, 200, 300 or 400; default 100 | Scales the experience reward once, rounded down, at most 65,535 and never zero when the original reward is not; the message and every character's gain use that value |
+| `--experience-rate <percent>` | 100, 150, 200, 300, 400, 800 or 1200; default 100 | Scales the experience reward once, rounded down, at most 65,535 and never zero when the original reward is not; the message and every character's gain use that value |
 | `--meseta-rate <percent>` | 100, 200, 400 or 800; default: the experience rate | Scales the battle meseta reward stored at setup, rounded down, at most 65,535. Without the flag meseta follows `--experience-rate`, as before the two were separated |
 
 A value must be a whole number of digits with no sign or space; a value

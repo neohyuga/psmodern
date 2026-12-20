@@ -184,8 +184,16 @@ template <class Z> Exit enemy_defense_strength(Z &z) {
     z.load_from_indexed(0x159D, k::Index::ix, z.r.a);
     return z.final_call(0x15A0);
 }
-template <class Z> Exit apply_enemy_damage(Z &z) {
+// With unlimited HP the hit still resolves and animates, but the points the
+// subtraction would have taken stay: the byte read is stored back, with the
+// flags of a survivor (no borrow, not zero).
+template <class Z> Exit apply_enemy_damage(Z &z, bool unlimited) {
     z.add_from_indexed(0x15C2, k::Index::ix);
+    if (unlimited) {
+        const auto points = z.bus().read(z.r.wz);   // the member's HP, as it was
+        z.r.a = points;
+        z.r.f = static_cast<std::uint8_t>(((z.r.f & ~k::zero_flag) | k::carry_flag) | (points ? 0 : k::zero_flag));
+    }
     if (!z.relative_if(0x15C5, z.carry()))
         z.xor_a(0x15C7);
     z.store_to_indexed(0x15C8, k::Index::ix, z.r.a);
@@ -197,10 +205,10 @@ template <class Z> Exit apply_enemy_damage(Z &z) {
     z.store_a_direct(0x15D5);
     return z.final_return(0x15D8);
 }
-template <class Z> Exit resolve_enemy_attack(Z &z) {
+template <class Z> Exit resolve_enemy_attack(Z &z, bool unlimited) {
     z.subtract_register(0x15A3, z.r.c);
     if (z.relative_if(0x15A4, z.carry()))
-        return apply_enemy_damage(z);
+        return apply_enemy_damage(z, unlimited);
     z.compare_immediate(0x15A6);
     if (z.relative_if(0x15A8, z.carry()))
         return z.final_call(0x15B2);
@@ -209,7 +217,7 @@ template <class Z> Exit resolve_enemy_attack(Z &z) {
         return z.final_call(0x15B2);
     return enemy_miss(z);
 }
-template <class Z> Exit accept_enemy_minimum_damage(Z &z) {
+template <class Z> Exit accept_enemy_minimum_damage(Z &z, bool unlimited) {
     z.and_immediate(0x15B5);
     z.compare_indexed(0x15B7, k::Index::ix);
     if (!z.relative_if(0x15BA, z.zero())) {
@@ -219,10 +227,12 @@ template <class Z> Exit accept_enemy_minimum_damage(Z &z) {
     z.rotate_right_circular_a(0x15BE);
     z.and_immediate(0x15BF);
     z.complement_a(0x15C1);
-    return apply_enemy_damage(z);
+    return apply_enemy_damage(z, unlimited);
 }
 } // namespace
-void register_battle_damage(RoutineRegistry &registry) {
+void register_battle_damage(RoutineRegistry &registry) { register_battle_damage_with(registry, Options{}); }
+void register_battle_damage_with(RoutineRegistry &registry, const Options &options) {
+    const bool unlimited = options.unlimited_hp;
     using k::core_final_at;
     using k::returned_at;
     using k::segment;
@@ -258,10 +268,10 @@ void register_battle_damage(RoutineRegistry &registry) {
     add(0x159C, 0x1573, {core_final_at(0x15A0)}, {},
         [](auto &z) { return enemy_defense_strength(z); });
     add(0x15A3, 0x1573, {returned_at(0x15B1), returned_at(0x15D8), core_final_at(0x15B2)}, {},
-        [](auto &z) { return resolve_enemy_attack(z); });
+        [unlimited](auto &z) { return resolve_enemy_attack(z, unlimited); });
     add(0x15B5, 0x1573, {returned_at(0x15D8), core_final_at(0x15B2)}, {},
-        [](auto &z) { return accept_enemy_minimum_damage(z); });
-    add(0x15C2, 0x1573, {returned_at(0x15D8)}, {}, [](auto &z) { return apply_enemy_damage(z); });
+        [unlimited](auto &z) { return accept_enemy_minimum_damage(z, unlimited); });
+    add(0x15C2, 0x1573, {returned_at(0x15D8)}, {}, [unlimited](auto &z) { return apply_enemy_damage(z, unlimited); });
     add(0x121D, 0x121D, {core_final_at(0x122F)}, {},
         [](auto &z) { return choose_attack_strength(z); });
     add(0x1232, 0x121D, {core_final_at(0x1236)}, {},

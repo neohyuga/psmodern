@@ -132,8 +132,8 @@ namespace {
 using retro::text;
 using namespace settings_style;
 
-enum class Setting { encounters,rewards,meseta,pauses,map,widescreen,windows,sound,crt,palette,save };
-constexpr std::array gameplay{Setting::encounters,Setting::rewards,Setting::meseta,Setting::pauses,Setting::map,Setting::windows,Setting::save};
+enum class Setting { encounters,rewards,meseta,pauses,unlimited_hp,unlimited_mp,map,widescreen,windows,sound,crt,palette,save };
+constexpr std::array gameplay{Setting::encounters,Setting::rewards,Setting::meseta,Setting::pauses,Setting::unlimited_hp,Setting::unlimited_mp,Setting::map,Setting::windows,Setting::save};
 constexpr std::array picture_sound{Setting::widescreen,Setting::crt,Setting::palette,Setting::sound,Setting::save};
 std::span<const Setting> rows(OptionsPage page) {
     if(page==OptionsPage::gameplay)return gameplay;
@@ -158,6 +158,8 @@ std::string_view label(Setting row,Language language) {
     case Setting::rewards:return localized(language,"Experience","Experiência");
     case Setting::meseta:return localized(language,"Meseta","Meseta");
     case Setting::pauses:return localized(language,"Message pauses","Pausas de mensagem");
+    case Setting::unlimited_hp:return localized(language,"Unlimited HP","HP ilimitado");
+    case Setting::unlimited_mp:return localized(language,"Unlimited MP","MP ilimitado");
     case Setting::map:return localized(language,"Automap","Automapa");
     case Setting::widescreen:return localized(language,"Widescreen","Tela larga");
     case Setting::windows:return localized(language,"Game windows","Janelas do jogo");
@@ -174,6 +176,8 @@ std::string_view help(Setting row,Language language,bool script,SoundAvailabilit
     case Setting::rewards:return localized(language,"Experience per fight.\n100% is the cartridge rate.","Experiência por combate.\n100% é o valor do cartucho.");
     case Setting::meseta:return localized(language,"Meseta per fight. Same follows\nExperience. 100% is the cartridge.","Meseta por combate. Igual segue\na Experiência. 100% é o cartucho.");
     case Setting::pauses:return localized(language,"After battle and save messages.\nQuick: half a second, or a button.","Após mensagens de batalha e save.\nRápidas: meio segundo, ou um botão.");
+    case Setting::unlimited_hp:return localized(language,"Hits and floor damage never lower\nthe party's HP.","Golpes e dano do chão nunca\nreduzem o HP do grupo.");
+    case Setting::unlimited_mp:return localized(language,"Spells cost no MP.","Magias não gastam MP.");
     case Setting::map:return localized(language,"Shows explored parts of a dungeon.\nOpen it using the Map button.","Mostra as partes já exploradas.\nAbra com o botão do mapa na masmorra.");
     case Setting::widescreen:return localized(language,"Shows more of towns and maps.\nFill reaches the edges with smoothing.","Amplia a vista em cidades e no mapa.\nPreencher suaviza a imagem até a borda.");
     case Setting::windows:
@@ -199,6 +203,8 @@ std::string value(Setting row,const OptionsValues& draft,Language language,bool 
         if(draft.rates.meseta_percent==game::meseta_follows_experience)
             return std::string(localized(language,"Same","Igual"))+" ("+std::to_string(draft.rates.experience_percent)+"%)";
         return std::to_string(draft.rates.meseta_percent)+"%";
+    case Setting::unlimited_hp:return std::string(on_off(draft.rates.unlimited_hp));
+    case Setting::unlimited_mp:return std::string(on_off(draft.rates.unlimited_mp));
     case Setting::map:return std::string(on_off(draft.automap));
     case Setting::widescreen:
         switch(draft.widescreen) {
@@ -346,6 +352,8 @@ MenuAction OptionsMenu::update(const MenuInput& input,double now) {
     case Setting::rewards:change_rate(draft_.rates.experience_percent,game::experience_percent_choices,next);break;
     case Setting::meseta:change_meseta(draft_.rates.meseta_percent,next);break;
     case Setting::pauses:draft_.rates.quick_pauses=!draft_.rates.quick_pauses;break;
+    case Setting::unlimited_hp:draft_.rates.unlimited_hp=!draft_.rates.unlimited_hp;break;
+    case Setting::unlimited_mp:draft_.rates.unlimited_mp=!draft_.rates.unlimited_mp;break;
     case Setting::map:draft_.automap=!draft_.automap;break;
     case Setting::widescreen:draft_.widescreen=static_cast<WidescreenMode>(cycle(unsigned(draft_.widescreen),3,next));break;
     case Setting::windows:
@@ -380,7 +388,7 @@ void OptionsMenu::render(std::span<std::uint32_t> pixels,Language language) cons
         // Longer pages (Gameplay) sit closer together to stay above the help
         // text; at seven rows the dividers give way to the row highlight.
         const auto count=visible_rows.size();
-        const int spacing=count>6 ? 13 : count>5 ? 16 : 19,first=count>6 ? 32 : 34;
+        const int spacing=count>8 ? 10 : count>6 ? 13 : count>5 ? 16 : 19,first=count>8 ? 30 : count>6 ? 32 : 34;
         for(unsigned i=0;i<count;++i) {
             const int y=first+spacing*int(i);
             if(i==selected_)highlight(pixels,y);

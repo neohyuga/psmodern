@@ -10,7 +10,7 @@ namespace psmodern::game {
 // An option given as a percentage of the original: the short list of values it
 // accepts and the value that leaves the original behavior untouched.
 struct PercentChoices {
-    std::array<unsigned,5> values;
+    std::array<unsigned,7> values;
     std::size_t count;
     unsigned original;
     constexpr bool contains(unsigned percent) const {
@@ -30,8 +30,8 @@ struct PercentChoices {
 // Maintainer decision (2026-11-11): fixed values, not ranges.
 // Random encounters: 0 turns them off, 25 and 50 reduce them to a quarter and a half, 200 doubles them.
 inline constexpr PercentChoices encounter_percent_choices{{0,25,50,100,200},5,100};
-// Experience gained: the original reward, or one and a half to four times as much.
-inline constexpr PercentChoices experience_percent_choices{{100,150,200,300,400},5,100};
+// Experience gained: the original reward, or one and a half to twelve times as much.
+inline constexpr PercentChoices experience_percent_choices{{100,150,200,300,400,800,1200},7,100};
 // Meseta won in battle, when set apart from experience: up to eight times as
 // much. Rewards saturate at the cartridge's 16-bit limit (money.cpp).
 inline constexpr PercentChoices meseta_percent_choices{{100,200,400,800},4,100};
@@ -57,6 +57,11 @@ struct Options {
     // windows: 00:2D47 called by the text pause at 00:33D1 (menu_select.cpp).
     // Enhanced windows: the host printer's ending (retro_text.cpp).
     bool quick_pauses=false;
+    // Cheats. Unlimited HP: damage that would lower a party member's hit
+    // points leaves them as they were (battle hits, floor damage). Unlimited
+    // MP: casting any spell costs nothing (the shared cost lookup, 00:1B87).
+    bool unlimited_hp=false;
+    bool unlimited_mp=false;
     bool operator==(const Options&) const = default;
 };
 // The meseta rate in effect.
@@ -68,21 +73,24 @@ constexpr unsigned meseta_rate(const Options& options) {
 constexpr bool original_mode(const Options& options) {
     return options.encounter_percent==encounter_percent_choices.original &&
            options.experience_percent==experience_percent_choices.original && meseta_rate(options)==meseta_percent_choices.original &&
-           !options.quick_pauses;
+           !options.quick_pauses && !options.unlimited_hp && !options.unlimited_mp;
 }
 
 // Omitted CLI fields inherit the cartridge profile; explicit 100 overrides it.
 struct OptionOverrides {
     std::optional<unsigned> encounter,experience,meseta;
-    std::optional<bool> quick_pauses;
+    std::optional<bool> quick_pauses,unlimited_hp,unlimited_mp;
     OptionOverrides()=default;
     OptionOverrides(const Options& values):encounter(values.encounter_percent),experience(values.experience_percent),
-        meseta(values.meseta_percent),quick_pauses(values.quick_pauses) {}
+        meseta(values.meseta_percent),quick_pauses(values.quick_pauses),
+        unlimited_hp(values.unlimited_hp),unlimited_mp(values.unlimited_mp) {}
     Options apply(Options base) const {
         if(encounter)base.encounter_percent=*encounter;
         if(experience)base.experience_percent=*experience;
         if(meseta)base.meseta_percent=*meseta;
         if(quick_pauses)base.quick_pauses=*quick_pauses;
+        if(unlimited_hp)base.unlimited_hp=*unlimited_hp;
+        if(unlimited_mp)base.unlimited_mp=*unlimited_mp;
         return base;
     }
 };

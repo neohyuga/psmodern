@@ -32,7 +32,7 @@ SettingsImage parse_settings(std::string_view text) {
     std::istringstream input{std::string(text)};std::string line;
     if(!std::getline(input,line) || (line!="psmodern-options 1" && line!="psmodern-options 2" && line!="psmodern-options 3" &&
         line!="psmodern-options 4" && line!="psmodern-options 5" && line!="psmodern-options 6" &&
-        line!="psmodern-options 7" && line!="psmodern-options 8"))
+        line!="psmodern-options 7" && line!="psmodern-options 8" && line!="psmodern-options 9"))
         throw std::runtime_error("Unsupported settings format or version.");
     const int version=line.back()-'0';
     auto record=[&](std::string_view name,bool optional)->std::optional<SettingsRecord> {
@@ -66,9 +66,12 @@ SettingsImage parse_settings(std::string_view text) {
         }
         // Version 7 adds the meseta rate (0: the experience rate, as before
         // it); version 8 adds the message pauses switch (0 original, 1 quick).
-        std::string meseta="0",pauses="0";
+        std::string meseta="0",pauses="0",unlimited_hp="0",unlimited_mp="0";
         if(version>=7 && !(row>>meseta))throw std::runtime_error("Invalid settings meseta percentage.");
         if(version>=8 && !(row>>pauses))throw std::runtime_error("Invalid settings pauses token.");
+        // Version 9 adds the unlimited HP and unlimited MP switches.
+        if(version>=9 && !(row>>unlimited_hp>>unlimited_mp))throw std::runtime_error("Invalid settings cheat token.");
+        if((unlimited_hp!="0" && unlimited_hp!="1") || (unlimited_mp!="0" && unlimited_mp!="1"))throw std::runtime_error("Invalid settings cheat token.");
         if(pauses!="0" && pauses!="1")throw std::runtime_error("Invalid settings pauses token.");
         if(row>>extra)throw std::runtime_error("Trailing settings record data.");
         auto percent=[](const std::string& text) {
@@ -78,7 +81,7 @@ SettingsImage parse_settings(std::string_view text) {
                 throw std::runtime_error("Invalid settings percentage token.");
             return value;
         };
-        result.options={percent(encounter),percent(experience),percent(meseta),pauses=="1"};
+        result.options={percent(encounter),percent(experience),percent(meseta),pauses=="1",unlimited_hp=="1",unlimited_mp=="1"};
         valid(result);return result;
     };
     SettingsImage result;result.committed=*record("committed",false);
@@ -100,7 +103,8 @@ std::string write_settings(const SettingsImage& image) {
     const bool quick=any([](const std::optional<SettingsRecord>& v) { return v && v->options.quick_pauses; });
     const bool separate_meseta=any([](const std::optional<SettingsRecord>& v) {
         return v && v->options.meseta_percent!=game::meseta_follows_experience; });
-    const int version=quick ? 8 : separate_meseta ? 7 : enhanced ? 6 : widest==WidescreenMode::fill ? 5 : uses_wide_canvas(widest) ? 3 : 2;
+    const bool cheats=any([](const std::optional<SettingsRecord>& v) { return v && (v->options.unlimited_hp || v->options.unlimited_mp); });
+    const int version=cheats ? 9 : quick ? 8 : separate_meseta ? 7 : enhanced ? 6 : widest==WidescreenMode::fill ? 5 : uses_wide_canvas(widest) ? 3 : 2;
     std::string result="psmodern-options "+std::to_string(version)+"\n";
     auto record=[&](std::string_view name,const std::optional<SettingsRecord>& value) {
         result+=name;result+=' ';
@@ -111,6 +115,7 @@ std::string write_settings(const SettingsImage& image) {
         if(version>=6)result+=value->interface_preference==InterfaceMode::enhanced ? " 1" : " 0";
         if(version>=7)result+=" "+std::to_string(value->options.meseta_percent);
         if(version>=8)result+=value->options.quick_pauses ? " 1" : " 0";
+        if(version>=9)result+=std::string(value->options.unlimited_hp ? " 1" : " 0")+(value->options.unlimited_mp ? " 1" : " 0");
         result+='\n';
     };
     record("committed",image.committed);record("pending",image.pending);record("backup",image.backup);return result;

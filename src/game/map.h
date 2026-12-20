@@ -15,6 +15,7 @@
 // entry that is not listed only inside its own code ranges, with a unit of
 // its own, and must report it (tests/map_base_tests.cpp checks the ranges).
 #pragma once
+#include "game/options.h"
 #include "machine/routines.h"
 #include <array>
 #include <cstdint>
@@ -230,6 +231,7 @@ void register_map_scroll(RoutineRegistry& registry);
 void register_map_objects(RoutineRegistry& registry);
 void register_map_terrain(RoutineRegistry& registry);
 void register_map_entrances(RoutineRegistry& registry);
+void register_map_entrances_with(RoutineRegistry& registry,const Options& options);
 void register_map_modes(RoutineRegistry& registry);
 void register_map_button_resume(RoutineRegistry& registry);
 inline constexpr std::array<RoutineEntry,3> map_button_resume_entries{{{0,0x0B3B},{0,0x0B47},{0,0x0B5C}}};

@@ -93,7 +93,7 @@ bool register_routines(RoutineRegistry& registry, std::string_view digest, const
     register_experience(registry,options);
     register_money_add(registry);
     register_battle_setup(registry,options);
-    register_recovery(registry);
+    register_recovery_with(registry,options);
     register_battle_commands(registry);
     register_battle_turn(registry);
     register_battle_magic(registry);
@@ -107,7 +107,7 @@ bool register_routines(RoutineRegistry& registry, std::string_view digest, const
     register_battle_enemy_magic(registry);
     register_battle_enemy(registry);
     register_battle_actor(registry);
-    register_battle_damage(registry);
+    register_battle_damage_with(registry,options);
     register_battle_status(registry);
     register_field_magic(registry);
     register_dungeon_cells(registry);
@@ -132,7 +132,7 @@ bool register_routines(RoutineRegistry& registry, std::string_view digest, const
     register_map_scroll(registry);
     register_map_objects(registry);
     register_map_terrain(registry);
-    register_map_entrances(registry);
+    register_map_entrances_with(registry,options);
     register_map_modes(registry);
     register_map_button_resume(registry);
     register_menu_engine(registry);

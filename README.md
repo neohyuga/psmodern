@@ -47,7 +47,7 @@ Turn on only what you want from the in-game **Options** menu (`Escape` or
 controller `Y` while exploring):
 
 - **Adjustable encounters & rewards:** scale random encounters (`0%` to `200%`)
-  battle EXP (`100%` to `400%`) and, separately if you like, Meseta (`100%`
+  battle EXP (`100%` to `1200%`) and, separately if you like, Meseta (`100%`
   to `800%`). Setting **25% encounters** and
   **400% EXP / Meseta** gives a pace similar to the Nintendo Switch SEGA AGES
   easy mode. Story and fixed fights never change.

@@ -241,10 +241,12 @@ void options() {
           "options default to the original");
     const auto& encounters=game::encounter_percent_choices; const auto& experience=game::experience_percent_choices;
     check(encounters.count==5 && encounters.values[0]==0 && encounters.values[1]==25 && encounters.values[2]==50 && encounters.values[3]==100 && encounters.values[4]==200 &&
-          experience.count==5 && experience.values[0]==100 && experience.values[1]==150 && experience.values[2]==200 &&
-          experience.values[3]==300 && experience.values[4]==400 &&
+          experience.count==7 && experience.values[0]==100 && experience.values[1]==150 && experience.values[2]==200 &&
+          experience.values[3]==300 && experience.values[4]==400 && experience.values[5]==800 && experience.values[6]==1200 &&
           encounters.original==100 && experience.original==100,"allowed option values");
-    check(encounters.text()=="0, 25, 50, 100 or 200" && experience.text()=="100, 150, 200, 300 or 400","allowed values as text");
+    check(encounters.text()=="0, 25, 50, 100 or 200" && experience.text()=="100, 150, 200, 300, 400, 800 or 1200","allowed values as text");
+    check(!game::original_mode(Options{.unlimited_hp=true}) && !game::original_mode(Options{.unlimited_mp=true}) &&
+          game::original_mode(Options{}),"the cheats leave original mode");
     const auto& meseta=game::meseta_percent_choices;
     check(meseta.text()=="100, 200, 400 or 800" && meseta.original==100 && Options{}.meseta_percent==game::meseta_follows_experience,
           "meseta values and default");
@@ -268,7 +270,7 @@ void options() {
     try { game::validate(Options{400,100}); check(false,"encounter 400 validated"); }
     catch(const std::invalid_argument& e) { check(std::string(e.what()).find("must be one of 0, 25, 50, 100 or 200 percent, got 400")!=std::string::npos,"encounter message lists the values"); }
     try { game::validate(Options{100,1000}); check(false,"experience 1000 validated"); }
-    catch(const std::invalid_argument& e) { check(std::string(e.what()).find("must be one of 100, 150, 200, 300 or 400 percent, got 1000")!=std::string::npos,"experience message lists the values"); }
+    catch(const std::invalid_argument& e) { check(std::string(e.what()).find("must be one of 100, 150, 200, 300, 400, 800 or 1200 percent, got 1000")!=std::string::npos,"experience message lists the values"); }
     RoutineRegistry r;
     try { (void)game::register_routines(r,"07fcf297be4f4c9d92cd3f119a7ac48467e06838",Options{100,0}); check(false,"invalid options registered"); }
     catch(const std::invalid_argument&) { check(r.empty(),"invalid options register nothing"); }

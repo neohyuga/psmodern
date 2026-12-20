@@ -114,7 +114,7 @@ Recording mode disables Options. The scene and music continue behind the window.
 | --- | --- |
 | **Language and translations** | [Cartridge languages and SMS Power! scripts](#language) |
 | **Picture and sound** | [Widescreen](#options-widescreen), [Picture filter](#crt-tv), [Colors](#colors) and [Music and effects](#sound) |
-| **Gameplay** | Random encounters (0, 25, 50, 100, 200%), experience (100, 150, 200, 300, 400%), meseta (Same as experience, or 100, 200, 400, 800%), [Message pauses](#message-pauses), [Automap](#automap) and [Game windows](#enhanced-interface) |
+| **Gameplay** | Random encounters (0, 25, 50, 100, 200%), experience (100, 150, 200, 300, 400, 800, 1200%), meseta (Same as experience, or 100, 200, 400, 800%), [Message pauses](#message-pauses), Unlimited HP and Unlimited MP (cheats, off by default), [Automap](#automap) and [Game windows](#enhanced-interface) |
 | **Controls** | Key and button [remapping](#opening-the-controls-screen) |
 
 `100%` is the cartridge rate. `0%` turns off random encounters. Story and fixed

@@ -47,7 +47,10 @@ template <class Z> Exit food_begin(Z &z) {
     z.push(0x2342, z.r.d, z.r.e);
     return z.final_call(0x2343);
 }
-template <class Z> Exit remaining_magic_points(Z &z) {
+// With unlimited MP the spell costs nothing: the subtraction is made with a
+// cost of zero (the cost is still read, so the cycles are the original's), so
+// the caller stores the points it already had and never sees a shortage.
+template <class Z> Exit remaining_magic_points(Z &z, bool unlimited) {
     auto &r = z.r;
     z.load_hl(0x1B87);
     z.add_register(0x1B8A, r.l);
@@ -63,7 +66,8 @@ template <class Z> Exit remaining_magic_points(Z &z) {
     z.copy(0x1B9A, r.e, r.a);
     z.load_a_from_pair(0x1B9B, z.de());
     z.bus().fetch(0x1B9C);
-    r.a = kit::subtract_flags(r, r.a, z.bus().read(z.hl()), 0);
+    const auto cost = z.bus().read(z.hl());
+    r.a = kit::subtract_flags(r, r.a, unlimited ? 0 : cost, 0);
     z.bus().advance(7);
     return z.final_return(0x1B9D);
 }
@@ -169,7 +173,8 @@ template <class Z> Exit apply_food_healing(Z &z) {
 
 template <class Z> Exit finish_food_use(Z &z) { return food_return(z); }
 } // namespace
-void register_recovery(RoutineRegistry &registry) {
+void register_recovery(RoutineRegistry &registry) { register_recovery_with(registry, Options{}); }
+void register_recovery_with(RoutineRegistry &registry, const Options &options) {
     using k::core_final_at;
     using k::returned_at;
     using k::segment;
@@ -198,7 +203,7 @@ void register_recovery(RoutineRegistry &registry) {
     // The MP lookup computes the remaining MP and its flags; the caller
     // decides whether to store it.
     add(0x1B87, 0x1B87, {returned_at(0x1B9D)}, {},
-        [](auto &z) { return remaining_magic_points(z); });
+        [unlimited = options.unlimited_mp](auto &z) { return remaining_magic_points(z, unlimited); });
     add(0x1E27, 0x1E27, {core_final_at(0x1E2F, -4)}, {.scratch_stack = 4},
         [](auto &z) { return choose_small_healing(z); });
     add(0x1E2B, 0x1E2B, {core_final_at(0x1E2F, -4)}, {.scratch_stack = 4},
